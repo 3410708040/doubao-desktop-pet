@@ -1,0 +1,3815 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>AI 桌宠控制台</title>
+<style>
+  /* 设计基调：工具流。只留一个强调蓝，不要渐变、不要光晕、不要大圆角。
+     分区靠 1px 线和标题左侧竖线，不靠"浮起来的卡片"。 */
+  :root{
+    --bg:#0c0d10; --panel:#121419; --panel2:#171a21; --line:rgba(255,255,255,.07);
+    --line2:rgba(255,255,255,.12);
+    --txt:#dfe3ea; --dim:#858b98; --dim2:#626976;
+    --acc:#4f8cff; --ok:#3fb98a; --warn:#d99a3c; --bad:#e05563;
+    --mono:"Cascadia Mono","Consolas",ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:var(--txt);
+    font:12.5px/1.55 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+    display:flex;overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::-webkit-scrollbar{width:9px;height:9px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:#262a33;border-radius:5px;border:2px solid var(--bg)}
+  ::-webkit-scrollbar-thumb:hover{background:#333844}
+
+  /* 左侧导航：不要发光胶囊，用左侧 2px 高亮条 */
+  #nav{
+    width:184px;flex:0 0 184px;height:100%;
+    background:#0a0b0e;
+    border-right:1px solid var(--line);
+    display:flex;flex-direction:column;padding:14px 0 10px;
+  }
+  #brand{display:flex;align-items:center;gap:9px;padding:2px 16px 16px}
+  #brand .dot{width:7px;height:7px;border-radius:50%;background:var(--acc);flex:0 0 auto}
+  #brand b{font-size:13px;letter-spacing:.3px;font-weight:600;display:block;line-height:1.2}
+  #brand span{font-size:9.5px;color:var(--dim2);display:block;letter-spacing:1.1px;margin-top:2px}
+  .nav-item{
+    position:relative;display:flex;align-items:center;gap:9px;
+    padding:7px 16px;color:var(--dim);cursor:pointer;font-size:12.5px;
+    border:0;background:none;
+    transition:color .12s ease,background .12s ease;
+  }
+  .nav-item::before{
+    content:"";position:absolute;left:0;top:6px;bottom:6px;width:2px;
+    background:transparent;border-radius:0 1px 1px 0;
+  }
+  .nav-item:hover{background:rgba(255,255,255,.035);color:var(--txt)}
+  .nav-item.on{background:rgba(79,140,255,.09);color:#cfe0ff}
+  .nav-item.on::before{background:var(--acc)}
+  .nav-item .ico{width:14px;text-align:center;opacity:.72;font-size:11.5px}
+  #nav-foot{margin-top:auto;padding:10px 16px 0;color:var(--dim2);font-size:10px;line-height:1.6;border-top:1px solid var(--line)}
+
+  /* 右侧内容：限宽，别在宽屏上摊成一片 */
+  #main{flex:1 1 auto;height:100%;overflow-y:auto;padding:18px 26px 48px}
+  #main>*{max-width:1160px}
+  #top{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-bottom:12px}
+
+  /* 角色条：所有"分角色"的页都跟着它走 */
+  #who{
+    display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+    padding:9px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+    margin-bottom:18px;
+  }
+  .who-list{display:flex;gap:2px;flex-wrap:wrap}
+  .who-chip{
+    display:inline-flex;align-items:center;gap:7px;
+    padding:4px 10px;border-radius:3px;font-size:12px;color:var(--dim);
+    cursor:pointer;border:1px solid transparent;background:none;font-family:inherit;
+  }
+  .who-chip:hover{background:rgba(255,255,255,.04);color:var(--txt)}
+  .who-chip.on{background:rgba(79,140,255,.13);color:#d3e2ff;border-color:rgba(79,140,255,.42)}
+  .who-chip .d{width:5px;height:5px;border-radius:50%;background:#3d434f;flex:0 0 auto}
+  .who-chip.on .d{background:var(--acc)}
+  .who-chip .st{font-size:9.5px;color:var(--dim2);letter-spacing:.3px}
+  .who-chip.on .st{color:#8fb4ee}
+  #who .who-note{font-size:11px;color:var(--dim2);margin-left:auto;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+
+  /* 实验舱：监控看板上那个玻璃罩子，把人在里面原地转着看 */
+  .tank{
+    display:grid;grid-template-columns:236px minmax(0,1fr);gap:22px;align-items:stretch;
+    margin-bottom:14px;
+  }
+  .tank-stage{
+    position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden;
+    background:radial-gradient(120% 90% at 50% 12%,rgba(79,140,255,.13),rgba(10,12,16,0) 62%),#0b0d11;
+    min-height:418px;
+  }
+  .tank-stage:before{ /* 胶囊外罩：上下两道弧，像玻璃试管 */
+    content:"";position:absolute;inset:9px 11px;border-radius:120px/150px;
+    border:1px solid rgba(120,170,255,.22);
+    box-shadow:inset 0 0 34px rgba(79,140,255,.12),0 0 22px rgba(79,140,255,.06);
+    pointer-events:none;z-index:3;
+  }
+  .tank-stage:after{ /* 扫描线 */
+    content:"";position:absolute;left:0;right:0;height:26%;top:-26%;z-index:2;pointer-events:none;
+    background:linear-gradient(180deg,rgba(120,190,255,0),rgba(120,190,255,.12),rgba(120,190,255,0));
+    animation:tankScan 5.2s linear infinite;
+  }
+  @keyframes tankScan{0%{top:-26%}100%{top:100%}}
+  .tank-fig{
+    position:absolute;left:0;right:0;bottom:8px;top:26px;display:flex;align-items:flex-end;justify-content:center;
+    perspective:800px;
+  }
+  .tank-fig img{
+    max-height:100%;max-width:86%;object-fit:contain;transform-origin:50% 92%;
+    animation:tankIdle 6.4s ease-in-out infinite;
+    filter:drop-shadow(0 14px 26px rgba(0,0,0,.55)) drop-shadow(0 0 16px rgba(90,150,255,.16));
+  }
+  @keyframes tankIdle{
+    0%,100%{transform:rotateY(0deg) translateY(0)}
+    25%{transform:rotateY(-7deg) translateY(-3px)}
+    50%{transform:rotateY(0deg) translateY(-5px)}
+    75%{transform:rotateY(7deg) translateY(-3px)}
+  }
+  .tank-hud{position:absolute;left:12px;top:10px;z-index:4;font-size:10px;letter-spacing:.6px;color:#7f9dcb}
+  .tank-hud b{color:#bcd4f6;font-weight:500}
+  .tank-hud i{display:inline-block;width:5px;height:5px;border-radius:50%;background:#3ddc97;margin-right:5px;
+    box-shadow:0 0 6px #3ddc97;animation:pulseDot 1.6s infinite}
+  @keyframes pulseDot{0%,100%{opacity:1}50%{opacity:.28}}
+  .tank-floor{
+    position:absolute;left:8%;right:8%;bottom:6px;height:14px;z-index:1;
+    background:radial-gradient(50% 100% at 50% 100%,rgba(120,180,255,.30),rgba(120,180,255,0) 70%);
+    border-bottom:1px solid rgba(120,180,255,.16);
+  }
+  .tank-side{min-width:0;display:flex;flex-direction:column}
+  .tank-title{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:2px}
+  .tank-title h3{font-size:14.5px;font-weight:600}
+  .tank-title .sub{font-size:11px;color:var(--dim2)}
+  .sect-h{
+    font-size:10.5px;color:var(--dim2);letter-spacing:.8px;margin:16px 0 8px;
+    padding-left:7px;border-left:2px solid var(--line2);
+  }
+  .sect-h span{color:#5f6673;letter-spacing:0}
+  /* 状态小标 + 读数小标：一眼分清「她自己配的」和「跟全局共用」 */
+  .fl{font-size:10px;color:var(--dim2);border:1px solid var(--line2);border-radius:2px;padding:1px 6px;letter-spacing:.3px}
+  .fl.ok{color:#9ec6ff;border-color:rgba(79,140,255,.35);background:rgba(79,140,255,.07)}
+  .fl.live{color:#8ef0c0;border-color:rgba(61,220,151,.35);background:rgba(61,220,151,.07)}
+  .fl.dim{color:#6b7280;border-color:#22262e}
+  #tank-sub{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+  .rd .l i.t{font-style:normal;font-size:9px;color:#7f9dcb;border:1px solid rgba(79,140,255,.3);border-radius:2px;padding:0 3px;margin-left:4px}
+  .runtime .fl{font-size:10px}
+  /* 名册：一人一行，缩略图 + 状态 + 移出；人多就纵向内滚动（页面别越拉越长） */
+  #roster{max-height:262px;overflow-y:auto;overflow-x:hidden;padding-right:4px}
+  .rst{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--line)}
+  .rst:last-child{border-bottom:0}
+  .rst>img{width:26px;height:34px;object-fit:contain;object-position:top;flex:0 0 auto;background:#0b0d11;border-radius:2px}
+  .rst .nm{min-width:0;flex:1 1 auto}
+  .rst .nm b{font-size:12.5px;font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rst .nm span{font-size:10.5px;color:var(--dim2)}
+  .rst .tg{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex:0 0 auto}
+  .rst .tg i{font-style:normal;font-size:9.5px;color:#9fb4d8;border:1px solid var(--line2);border-radius:2px;padding:1px 5px}
+  .rst .btn{padding:3px 9px;font-size:11px;flex:0 0 auto}
+  /* 每一位的建模：一行一个人，名字 + 状态 + 选目录 */
+  .l2d-row{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line)}
+  .l2d-row:last-child{border-bottom:0}
+  .l2d-row b{font-size:12px;font-weight:500;flex:0 0 84px}
+  .l2d-row .st{font-size:10px;color:var(--dim2);flex:0 0 auto;border:1px solid var(--line);border-radius:2px;padding:1px 6px}
+  .l2d-row .st.ok{color:#8ef0c0;border-color:rgba(61,220,151,.32)}
+  .l2d-row .st.no{color:#8b93a1}
+  .l2d-row select{min-width:140px;max-width:200px;margin-left:auto}
+
+  .btn{
+    border:1px solid var(--line2);background:var(--panel2);color:var(--txt);
+    padding:6px 13px;border-radius:4px;cursor:pointer;font-size:12px;
+    font-family:inherit;line-height:1.5;
+    transition:background .13s ease,border-color .13s ease;
+  }
+  .btn:hover{background:#1f232c;border-color:rgba(255,255,255,.2)}
+  .btn:active{background:#191d25}
+  .btn.primary{background:#2f6ce0;border-color:#3f79e6;color:#fff}
+  .btn.primary:hover{background:#3a76e8;border-color:#4d85ec}
+  .btn.ghost{background:transparent;border-color:var(--line2)}
+  .btn.ghost:hover{background:rgba(255,255,255,.045)}
+  .btn.danger{color:#e88994;border-color:rgba(224,85,99,.34)}
+  .btn.danger:hover{background:rgba(224,85,99,.1)}
+
+  /* 分区（原 .card）：没有底色、没有圆角，只有一条下分隔线和标题竖线 */
+  .card{
+    background:transparent;border:0;border-radius:0;
+    padding:0 0 18px;margin:0 0 18px;
+    border-bottom:1px solid var(--line);
+  }
+  .card:last-child{border-bottom:0;margin-bottom:0;padding-bottom:4px}
+  .card h2{
+    position:relative;font-size:12.5px;font-weight:600;letter-spacing:.2px;
+    margin-bottom:13px;padding-left:11px;display:flex;align-items:center;gap:8px;
+  }
+  .card h2::before{
+    content:"";position:absolute;left:0;top:2px;bottom:2px;width:2px;
+    background:var(--acc);border-radius:1px;opacity:.85;
+  }
+  .card h2 .tag{
+    font-size:10px;color:var(--dim2);border:1px solid var(--line);
+    padding:0 6px;border-radius:3px;font-weight:400;letter-spacing:0;
+  }
+  .grid{display:grid;gap:14px}
+  /* 表单控件别拉满整屏，读起来才不像后台模板 */
+  #page-model .card input[type="text"],#page-model .card input[type="password"]{max-width:560px}
+  #page-work select{max-width:420px}
+  #page-work .card .inline select{max-width:none}
+  .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi{background:transparent;border-left:1px solid var(--line2);padding:6px 12px}
+  .kpi:first-child{border-left:0;padding-left:0}
+  .kpi .l{font-size:10.5px;color:var(--dim2)}
+  .kpi .v{font-size:19px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+  .kpi .v small{font-size:10px;color:var(--dim);font-weight:400;margin-left:3px}
+
+  /* 调参行：名字 + 输入 + 范围挤一行，说明占下一整行（不挤成三行窄条） */
+  .tr-group{
+    position:relative;margin:18px 0 2px;padding-left:11px;
+    font-size:11.5px;font-weight:600;letter-spacing:.3px;color:#9fb4d8;
+  }
+  .tr-group::before{
+    content:"";position:absolute;left:0;top:3px;bottom:3px;width:2px;
+    background:var(--line2);border-radius:1px;
+  }
+  .tr-group+.tr-group{margin-top:22px}
+  .tune-row{padding:10px 0 11px;border-bottom:1px solid var(--line);transition:background .12s}
+  .tune-row:hover{background:rgba(255,255,255,.018)}
+  .tune-row .tr-top{display:flex;align-items:center;gap:8px}
+  .tune-row .tr-name{font-size:12.5px;color:var(--txt);flex:0 0 246px;min-width:0}
+  .tune-row .tr-ctl{display:flex;align-items:center;gap:5px;flex:0 0 auto}
+  .tune-row .tr-ctl input{width:84px;text-align:right}
+  .tune-row .tr-unit{font-size:10.5px;color:var(--dim2);min-width:16px}
+  .tune-row .tr-rng{
+    margin-left:auto;text-align:right;font-size:10.5px;color:var(--dim2);
+    font-variant-numeric:tabular-nums;
+  }
+  .tune-row .tr-ds{font-size:11px;line-height:1.55;color:var(--dim);margin-top:3px}
+
+  /* 亲密度 */
+  #aff-hero{display:flex;align-items:center;gap:20px}
+  #aff-ring{width:112px;height:112px;flex:0 0 112px;position:relative}
+  #aff-ring svg{transform:rotate(-90deg)}
+  #aff-ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #aff-ring .num b{font-size:22px;line-height:1.1;font-variant-numeric:tabular-nums}
+  #aff-ring .num span{font-size:10px;color:var(--dim2)}
+  #aff-info{flex:1 1 auto;min-width:0}
+  #aff-info .lv{font-size:16px;font-weight:600;letter-spacing:.4px}
+  #aff-info .note{color:var(--dim);font-size:11.5px;margin-top:2px}
+  .bar{height:5px;border-radius:0;background:rgba(255,255,255,.06);overflow:hidden;margin-top:12px}
+  .bar>i{display:block;height:100%;background:var(--acc);transition:width .4s ease}
+  .hint{font-size:11px;color:var(--dim2);margin-top:8px;line-height:1.65}
+
+  /* 列表 */
+  .row{display:flex;align-items:flex-start;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.045)}
+  .row:last-child{border-bottom:none}
+  .row .who{
+    flex:0 0 auto;font-size:9.5px;padding:0 5px;border-radius:2px;margin-top:3px;
+    border:1px solid var(--line);color:var(--dim2);letter-spacing:.5px;
+  }
+  .row .who.me{color:#9dbbee;border-color:rgba(79,140,255,.35)}
+  .row .who.ai{color:#c9b8ea;border-color:rgba(150,130,200,.32)}
+  .row .tx{flex:1 1 auto;min-width:0;word-break:break-word}
+  .row .at{flex:0 0 auto;color:var(--dim2);font-size:10px;margin-top:3px;font-variant-numeric:tabular-nums}
+  .fact{
+    display:flex;align-items:center;gap:10px;padding:8px 0;
+    border-bottom:1px solid rgba(255,255,255,.045);
+  }
+  .fact:last-child{border-bottom:none}
+  .fact .tg{
+    font-size:9.5px;padding:0 5px;border-radius:2px;letter-spacing:.5px;
+    background:rgba(79,140,255,.12);color:#a8c6f5;border:1px solid rgba(79,140,255,.26);
+  }
+  .fact .tx{flex:1 1 auto;min-width:0;word-break:break-word}
+  .fact .hit{font-size:10px;color:var(--dim2);font-variant-numeric:tabular-nums}
+  .fact .del{cursor:pointer;color:var(--dim2);padding:0 4px;border:none;background:none;font-size:14px}
+  .fact .del:hover{color:var(--bad)}
+
+  /* 表单 */
+  label.f{display:block;font-size:10.5px;color:var(--dim2);margin:11px 0 4px;letter-spacing:.3px}
+  input[type=text],input[type=number],input[type=password],select{
+    width:100%;height:32px;padding:0 10px;border-radius:3px;
+    background:#0f1116;border:1px solid var(--line2);color:var(--txt);
+    font:inherit;font-size:12px;outline:none;
+  }
+  input:focus,select:focus{border-color:rgba(79,140,255,.7);background:#0c0e13}
+  textarea{
+    width:100%;max-width:560px;min-height:96px;padding:9px 10px;border-radius:3px;resize:vertical;
+    background:#0f1116;border:1px solid var(--line2);color:var(--txt);
+    font:inherit;font-size:12px;line-height:1.7;outline:none;
+  }
+  textarea:focus{border-color:rgba(79,140,255,.7);background:#0c0e13}
+  .inline{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .inline>*{flex:0 0 auto}
+  .inline .grow{flex:1 1 auto}
+  .pill{
+    display:inline-flex;align-items:center;gap:5px;font-size:10.5px;
+    padding:1px 7px;border-radius:2px;border:1px solid var(--line2);color:var(--dim);
+    letter-spacing:.2px;
+  }
+  .pill.ok{color:#8fdcc0;border-color:rgba(63,185,138,.4);background:rgba(63,185,138,.09)}
+  .pill.off{color:#e8a8b1;border-color:rgba(224,85,99,.34);background:rgba(224,85,99,.08)}
+  .vlist{display:flex;flex-wrap:wrap;gap:5px}
+  /* 滑条：原生蓝色太跳，统一成本主题的强调蓝 */
+  input[type=range]{height:18px;accent-color:var(--acc)}
+  .vchip{
+    padding:4px 10px;border-radius:2px;border:1px solid var(--line2);background:none;
+    cursor:pointer;font-size:11.5px;color:var(--dim);font-family:inherit;
+  }
+  .vchip:hover{color:var(--txt);border-color:rgba(255,255,255,.22)}
+  .vchip.on{color:#d3e2ff;border-color:rgba(79,140,255,.62);background:rgba(79,140,255,.16)}
+  /* 换形象 / 桌面上有谁：横向内滚动。人多了一行放不下就横着划，不再往下叠行 */
+  .gal{
+    display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;overflow-y:hidden;
+    padding-bottom:6px;scroll-snap-type:x proximity;
+  }
+  .gal .p{
+    border:1px solid var(--line2);border-radius:3px;padding:9px 6px;text-align:center;
+    cursor:pointer;background:var(--panel);
+    flex:0 0 118px;min-width:0;scroll-snap-align:start;
+  }
+  .gal .p:hover{border-color:rgba(79,140,255,.5)}
+  .gal .p.on{border-color:rgba(79,140,255,.8);background:rgba(79,140,255,.12)}
+  .gal .p b{display:block;font-size:11.5px;margin-bottom:2px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .gal .p span{font-size:9.5px;color:var(--dim2);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .gal .sc{
+    -webkit-appearance:none;appearance:none;width:100%;height:3px;margin:7px 0 2px;
+    border-radius:0;background:rgba(255,255,255,.14);outline:none;cursor:pointer;
+  }
+  .gal .sc::-webkit-slider-thumb{
+    -webkit-appearance:none;width:10px;height:10px;border-radius:50%;
+    background:#9fc0f0;border:1px solid rgba(255,255,255,.4);cursor:pointer;
+  }
+  .gal .scn{font-style:normal;font-size:9.5px;color:#8fb4ee;letter-spacing:.2px;font-variant-numeric:tabular-nums}
+  .page{display:none}
+  .page.on{display:block}
+  .toast{
+    position:fixed;left:50%;bottom:24px;transform:translate(-50%,8px);
+    background:#1b1f27;border:1px solid var(--line2);color:var(--txt);
+    padding:8px 16px;border-radius:4px;font-size:12px;opacity:0;pointer-events:none;
+    transition:opacity .18s ease,transform .18s ease;
+  }
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  .ladder{width:100%;border-collapse:collapse;font-size:11.5px}
+  .ladder th,.ladder td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line)}
+  .ladder th{color:var(--dim2);font-weight:400;font-size:10px;letter-spacing:.6px}
+  .ladder tr.on td{background:rgba(79,140,255,.09);color:#cfe0ff}
+
+  /* ---------- 监控看板 ---------- */
+  #pulse{
+    display:flex;align-items:stretch;
+    border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);
+    margin-bottom:20px;
+  }
+  #pulse .pi{flex:1 1 0;padding:11px 14px;border-right:1px solid var(--line);min-width:0}
+  #pulse .pi:first-child{padding-left:0}
+  #pulse .pi:last-child{border-right:none}
+  #pulse .pi .k{font-size:9.5px;color:var(--dim2);letter-spacing:.7px;display:flex;align-items:center;gap:5px}
+  #pulse .pi .v{font-size:14px;font-weight:600;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+  #pulse .pi .v small{font-size:9.5px;color:var(--dim2);font-weight:400;margin-left:3px}
+
+  /* 整机实况：切换条第一格切到这儿，左边是这台机器，下面是五位一行人一行 */
+  .tank-all{
+    border:1px solid var(--line);border-radius:6px;padding:13px 16px 6px;margin-bottom:14px;
+    background:radial-gradient(120% 120% at 0% 0%,rgba(79,140,255,.07),rgba(10,12,16,0) 58%),#0b0d11;
+  }
+  .tank-all .ta-hud{display:flex;align-items:center;gap:8px;font-size:9.5px;letter-spacing:1.4px;color:#5f6673;margin-bottom:4px}
+  .tank-all .ta-hud b{color:#a8c6f5;font-weight:600;letter-spacing:.6px}
+  .tank-all .ta-hud span{color:#4d525d;letter-spacing:0}
+  .tank-all #pulse{margin-bottom:12px}
+  .tank-all #pulse .pi .v{font-size:16px}
+  .ta-roster-h{display:flex;align-items:center;gap:8px;font-size:9.5px;letter-spacing:1.2px;color:#5f6673;border-top:1px solid var(--line2);padding:9px 0 6px}
+  .ta-roster-h span{color:#4d525d;letter-spacing:0}
+  .ta-roster-h b{margin-left:auto;font-weight:400;letter-spacing:0;color:#7f9dcb;font-size:10px;font-variant-numeric:tabular-nums}
+  .ta-roster{display:flex;flex-direction:column}
+  .ta-roster .ar{display:flex;align-items:center;gap:11px;padding:7px 3px;border-bottom:1px solid var(--line);cursor:pointer}
+  .ta-roster .ar:last-child{border-bottom:0}
+  .ta-roster .ar:hover{background:rgba(255,255,255,.022)}
+  .ta-roster .ar img{width:20px;height:20px;object-fit:cover;object-position:50% 8%;border-radius:2px;background:#11141a;opacity:.45;flex:0 0 auto}
+  .ta-roster .ar.on img{opacity:1}
+  .ta-roster .ar .nm{flex:0 0 128px;font-size:11.5px;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ta-roster .ar .st{flex:0 0 58px;font-size:9.5px;color:#5f6673;letter-spacing:.3px}
+  .ta-roster .ar .st i{font-style:normal;color:#3ddc97}
+  .ta-roster .ar .br{flex:1 1 auto;min-width:0;font-size:11px;color:#93a8c4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ta-roster .ar .vv{flex:0 0 104px;font-size:10.5px;color:#5f6673;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ta-roster .ar .af{flex:0 0 96px;text-align:right;font-size:11px;color:#cfe0f8;font-variant-numeric:tabular-nums}
+  .ta-roster .ar .go{flex:0 0 16px;text-align:right;font-size:11px;color:#7f9dcb;opacity:0}
+  .ta-roster .ar:hover .go{opacity:.9}
+  /* 整机视图里那张全员账：名字给足宽度，条在中间，点数靠右 */
+  #dash2-all{grid-template-columns:minmax(0,346px) minmax(0,1fr)}
+  #all-aff-rows .arow{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+  #all-aff-rows .arow:last-child{border-bottom:0}
+  #all-aff-rows .arow:hover{background:rgba(255,255,255,.022)}
+  #all-aff-rows .arow .nm{flex:1 1 auto;min-width:0;font-size:11.5px;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #all-aff-rows .arow .bb{flex:0 0 46px;height:4px;background:rgba(255,255,255,.06);overflow:hidden}
+  #all-aff-rows .arow .bb i{display:block;height:100%;background:#3f6fbf}
+  #all-aff-rows .arow .pt{flex:0 0 auto;font-size:11px;color:#cfe0f8;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+  /* 能力台：一行一条能力，名字｜用在哪｜说明｜参数｜状态｜用量 */
+  .tw{display:flex;flex-direction:column}
+  .tw .tr{display:flex;align-items:center;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line)}
+  .tw .tr:last-child{border-bottom:0}
+  .tw .tr:hover{background:rgba(255,255,255,.022)}
+  .tw .tr .nm{flex:0 0 100px;font-size:11.5px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tw .tr .nm i{font-style:normal;color:#4d525d;font-size:9.5px;margin-left:5px}
+  .tw .tr .us{flex:0 0 78px;font-size:9.5px;color:#6d7480;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tw .tr .hw{flex:1 1 auto;min-width:0;font-size:11px;color:#93a8c4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tw .tr .ag{flex:0 0 132px;font-size:10px;color:#5f6673;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tw .tr .ct{flex:0 0 96px;font-size:11px;color:#cfe0f8;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+  .tw .tr .ct b{color:#3ddc97;font-weight:400}
+  .tw .tr .ct s{color:#e88994;text-decoration:none}
+  .tw .tr .ct u{color:#4d525d;text-decoration:none;margin-left:4px}
+  .tw .tr .rk{flex:0 0 40px;font-size:9.5px;letter-spacing:.3px}
+  .tw .tr .rk.read{color:#7f9dcb}
+  .tw .tr .rk.write{color:#d8b072}
+  .tw .tr .rk.danger{color:#e88994}
+  .tw .tr .rk.ok{color:#3ddc97}
+  .tw .tr .rk.off{color:#7a8090}
+  .tw .tr .x{flex:0 0 16px;text-align:right;font-size:13px;color:#4d525d;cursor:pointer}
+  .tw .tr .x:hover{color:#e05563}
+  /* 能力台的四段：本机 / 外网 / 别人的手 / 说明书 */
+  .gsec .gh{display:flex;align-items:center;gap:8px;padding:12px 2px 7px;border-bottom:1px solid var(--line);font-size:11.5px;color:#cfe0f8;letter-spacing:.3px;cursor:pointer}
+  .gsec .gh:hover{color:#fff}
+  .gsec .gh .cr{width:9px;font-size:9px;color:#6d7480;flex:0 0 9px}
+  .gsec .gh .tag{font-size:9.5px}
+  .gsec .gh .hint{font-size:10px;margin:0}
+  .gsec .gh .only{flex:0 0 auto;font-size:9.5px;padding:2px 7px;border:1px solid var(--line);border-radius:3px;color:#7f9dcb;cursor:pointer;white-space:nowrap}
+  .gsec .gh .only:hover{border-color:#3f6fbf;color:#cfe0f8}
+  /* 点一行摊开：这个工具要什么入参、边界在哪 */
+  .tw .tr{cursor:pointer}
+  .tw .trmore{display:flex;gap:28px;padding:9px 10px 12px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.02);font-size:11px;color:#93a8c4;line-height:1.95}
+  .tw .trmore[hidden]{display:none}
+  .tw .trmore>div{flex:1 1 0;min-width:0;word-break:break-word}
+  .tw .trmore b{color:#cfe0f8;font-weight:600;font-size:11px;letter-spacing:.3px}
+  .tw .trmore .k{display:inline-block;min-width:46px;color:#6d7480;margin-right:6px}
+  .tw .trmore i{color:#e88994;font-style:normal;margin-left:2px}
+  #tool-out .ro{border:1px solid var(--line);border-radius:4px;padding:9px 12px;background:#0b0d11;font-size:11.5px;line-height:1.9}
+  #tool-out .ro .k{display:inline-block;min-width:54px;color:#5f6673}
+  #tool-out .ro b{color:#cfe0f8;font-weight:600}
+  #tool-out .ro .ok{color:#3ddc97}
+  #tool-out .ro .bad{color:#e88994}
+
+  .dot{width:5px;height:5px;border-radius:50%;background:#3f4550;flex:0 0 auto}  .dot.ok{background:var(--ok)}
+  .dot.warn{background:var(--warn)}
+  .dot.bad{background:var(--bad)}
+  .dot.live{animation:breathe 1.9s ease-in-out infinite}
+  @keyframes breathe{0%,100%{opacity:1}50%{opacity:.28}}
+
+  .dash2{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:0;margin-bottom:16px;border-bottom:1px solid var(--line)}
+  .dash2>.panel:first-child{padding-right:18px}
+  .dash2>.panel+.panel{border-left:1px solid var(--line);padding-left:20px}
+  .panel{padding:0 0 14px}
+  .panel h3{
+    font-size:11.5px;font-weight:600;margin-bottom:11px;display:flex;align-items:center;gap:8px;
+    letter-spacing:.3px;color:#c9cedb;
+  }
+  .panel h3 .tag{font-size:9.5px;color:var(--dim2);border:1px solid var(--line);padding:0 6px;border-radius:2px;font-weight:400;letter-spacing:0}
+  /* 任务频道：左边一排频道，右边一件活的实时流水 */
+  #chan{display:grid;grid-template-columns:250px minmax(0,1fr);gap:14px;margin-top:12px}
+  #chan-list{border-right:1px solid var(--line);padding-right:12px;max-height:430px;overflow:auto}
+  .ch{display:block;width:100%;text-align:left;background:none;border:0;border-radius:3px;padding:7px 8px;cursor:pointer;color:inherit;font:inherit}
+  .ch:hover{background:rgba(255,255,255,.05)}
+  .ch.on{background:rgba(122,208,255,.10);box-shadow:inset 2px 0 0 #7ad0ff}
+  .ch .l1{display:flex;gap:6px;align-items:center;font-size:12px;color:#e6e9f2;line-height:1.5}
+  .ch .dot{width:6px;height:6px;border-radius:50%;flex:0 0 6px;background:#8f7bff}
+  .ch .dot[data-s="running"]{background:#7ad0ff}.ch .dot[data-s="queued"]{background:#ffc46b}
+  .ch .dot[data-s="wait"]{background:#ff9ecb}.ch .dot[data-s="done"]{background:#7be3a6}
+  .ch .dot[data-s="fail"]{background:#ff7b8a}
+  .ch .l2{font-size:10.5px;color:#8b93a6;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #chan-body .chh{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  #chan-body .goal{font-size:13px;color:#fff;line-height:1.6;margin-top:8px}
+  .steps{margin-top:10px;max-height:300px;overflow:auto;border-top:1px solid var(--line);padding-top:8px}
+  .stp{display:flex;gap:8px;font-size:11.5px;line-height:1.75;padding:2px 0}
+  .stp .t{color:#6d7480;flex:0 0 54px;font-variant-numeric:tabular-nums}
+  .stp .k{flex:0 0 42px;text-align:center;border-radius:6px;font-size:10px;height:17px;line-height:17px;color:#cfd6e6;border:1px solid rgba(255,255,255,.14)}
+  .stp .k[data-k="接活"],.stp .k[data-k="认活"]{color:#a9d5ff;border-color:rgba(122,208,255,.45)}
+  .stp .k[data-k="动手"],.stp .k[data-k="扫描"]{color:#a9e5c6;border-color:rgba(123,227,166,.45)}
+  .stp .k[data-k="结果"],.stp .k[data-k="产物"]{color:#7be3a6;border-color:rgba(123,227,166,.6)}
+  .stp .k[data-k="卡住"]{color:#ff9aa5;border-color:rgba(255,123,138,.5)}
+  .stp .k[data-k="交接"]{color:#e9c6ff;border-color:rgba(210,158,255,.5)}
+  .stp .k[data-k="插手"]{color:#ffd98a;border-color:rgba(255,196,107,.55)}
+  .stp .x{flex:1 1 auto;color:#c9cedb;word-break:break-all}
+  .act{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .act input{flex:1 1 300px}
+
+  .panel h3 .sp{flex:1 1 auto}
+
+  .lvline{display:flex;align-items:center;margin-top:12px}
+  .lvline .st{flex:1 1 0;text-align:center;font-size:9px;color:#4d525d;position:relative}
+  .lvline .st i{display:block;width:100%;height:2px;background:rgba(255,255,255,.07);margin-bottom:5px}
+  .lvline .st.on i{background:var(--acc)}
+  .lvline .st.on{color:#a8c6f5}
+
+  /* 亲密度页：大环 + 四条规则 + 全员对照 */
+  .aff-hero{display:flex;align-items:center;gap:24px}
+  .aff-hero .ring{width:132px;height:132px;flex:0 0 132px;position:relative}
+  .aff-hero .ring svg{transform:rotate(-90deg)}
+  .aff-hero .ring .num{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .aff-hero .ring .num b{font-size:26px;line-height:1.05;font-variant-numeric:tabular-nums}
+  .aff-hero .ring .num span{font-size:10.5px;color:var(--dim2);margin-top:2px}
+  .aff-hero .info{flex:1 1 auto;min-width:0}
+  .aff-hero .info .lv{font-size:17px;font-weight:600}
+  .aff-hero .info .note{color:var(--dim);font-size:11.5px;margin-top:3px}
+  .aff-hero .bar{margin:11px 0 7px}
+  .aff-rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:18px}
+  .aff-rules .rr{border:1px solid var(--line);border-radius:4px;padding:9px 11px;background:#0f1217}
+  .aff-rules .rr b{display:block;font-size:17px;color:#cfe0ff;font-variant-numeric:tabular-nums;line-height:1.2}
+  .aff-rules .rr span{font-size:10.5px;color:var(--dim2);line-height:1.55;display:block;margin-top:2px}
+  .aff-row{display:flex;align-items:center;gap:12px;padding:7px 3px;border-bottom:1px solid var(--line);cursor:pointer}
+  .aff-row:last-child{border-bottom:0}
+  .aff-row:hover{background:rgba(255,255,255,.02)}
+  .aff-row.on{background:rgba(79,140,255,.08)}
+  .aff-row .nm{flex:0 0 138px;font-size:12px;color:var(--txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .aff-row .nm em{font-style:normal;font-size:10px;color:var(--dim2);margin-left:6px}
+  .aff-row .bar{flex:1 1 auto;margin:0;height:4px}
+  .aff-row .pt{flex:0 0 76px;text-align:right;font-size:12px;color:#cfe0f8;font-variant-numeric:tabular-nums}
+
+  /* 监控面板右侧：行式读数，比一堆空格子塞得下更多信息 */
+  #tank-read{display:flex;flex-direction:column;margin-top:8px;flex:1 1 auto;gap:0}
+  .tread{display:flex;align-items:center;gap:10px;flex:1 1 0;min-height:0;padding:0 3px;border-bottom:1px solid var(--line)}
+  .tread:last-child{border-bottom:0}
+  .tread .l{flex:0 0 72px;font-size:10.5px;color:var(--dim2);letter-spacing:.4px}
+  .tread .l i.t{font-style:normal;font-size:9px;color:#7f9dcb;border:1px solid rgba(79,140,255,.3);border-radius:2px;padding:0 3px;margin-left:4px}
+  .tread .bar{flex:1 1 auto;max-width:140px;height:3px;margin:0;border-radius:2px}
+  .tread .v{margin-left:auto;font-size:12.5px;color:#cfe0f8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%}
+
+  /* 关于页：一行一个路径，点一下就打开 */
+  .prow{display:flex;align-items:center;gap:12px;padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+  .prow:last-of-type{border-bottom:0}
+  .prow:hover{background:rgba(255,255,255,.025)}
+  .prow .pn{flex:0 0 86px;font-size:11.5px;color:var(--txt)}
+  .prow .pp{flex:1 1 auto;min-width:0;font-size:11px;color:var(--dim2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+  .prow .pb{flex:0 0 auto;font-size:10.5px;color:#7f9dcb;opacity:.75}
+  .prow:hover .pb{opacity:1}
+
+  /* 调参分组折叠 */
+  .tr-group{cursor:pointer;user-select:none}
+  .tr-group i.cx{font-style:normal;font-size:9px;color:#5f6673;margin-right:5px;display:inline-block;transition:transform .15s}
+  .tr-group.fold i.cx{transform:rotate(-90deg)}
+
+  .cols{display:flex;align-items:flex-end;gap:7px;height:92px;padding-top:6px;position:relative}
+  .cols-empty{position:absolute;left:0;right:0;top:36px;text-align:center;font-size:10.5px;color:#4d525d;pointer-events:none}
+  .cols .c{flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px}
+  .cols .c .bx{width:100%;max-width:30px;border-radius:1px 1px 0 0;background:#3f6fbf;min-height:2px;transition:height .5s cubic-bezier(.2,.8,.2,1)}
+  .cols .c .bx.zero{background:rgba(255,255,255,.06)}
+  .cols .c .n{font-size:9.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .cols .c .d{font-size:9px;color:#4d525d}
+
+  .tagbar{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+  .tagbar .t{display:flex;align-items:center;gap:8px;font-size:11px}
+  .tagbar .t .nm{flex:0 0 46px;color:var(--dim2)}
+  .tagbar .t .bb{flex:1 1 auto;height:4px;background:rgba(255,255,255,.06);overflow:hidden}
+  .tagbar .t .bb i{display:block;height:100%;background:#3fb98a}
+  .tagbar .t .num{flex:0 0 20px;text-align:right;color:var(--dim2);font-size:10px;font-variant-numeric:tabular-nums}
+
+  /* 实时日志：终端观感 */
+  #term{
+    height:390px;overflow:auto;background:#08090c;border:1px solid var(--line);
+    border-radius:2px;padding:8px 10px;font:11px/1.72 var(--mono);
+    color:#8b98ad;scrollbar-width:thin;
+  }
+  #term .ln{display:flex;gap:7px;white-space:pre-wrap;word-break:break-all;padding:0}
+  #term .ln .tt{flex:0 0 auto;color:#454b58;font-variant-numeric:tabular-nums}
+  #term .ln .src{flex:0 0 auto;font-size:9px;line-height:15px;padding:0 4px;border-radius:1px;
+    background:rgba(255,255,255,.055);color:#79828f;margin-top:2px}
+  #term .ln .src.backend{background:rgba(79,140,255,.16);color:#8fb4ee}
+  #term .ln .mod{flex:0 0 auto;color:#66708a}
+  #term .ln .tx{flex:1 1 auto}
+  #term .ln.k-stage .tx{color:#8fdcc0}
+  #term .ln.k-drag .tx{color:#9fc0f0}
+  #term .ln.k-voice .tx{color:#dcb377}
+  #term .ln.k-ctl .tx{color:#b9c7e8}
+  #term .ln.lv-warn .tx{color:#dcb377}
+  #term .ln.lv-err .tx{color:#e88994}
+  #term .ln.lv-err .src{background:rgba(224,85,99,.18);color:#e8a8b1}
+  #term .empty{color:#4d525d;font-size:11px;padding:6px 2px}
+  .logbar{display:flex;gap:6px;align-items:center;margin:0 0 8px;flex-wrap:nowrap;overflow:hidden}
+  .logbar input[type="text"]{flex:1 1 0;width:0;min-width:110px;height:28px;border-radius:3px;
+    border:1px solid var(--line2);background:#0f1116;color:var(--txt);
+    font-size:11.5px;padding:0 9px;outline:none}
+  .logbar input[type="text"]:focus{border-color:rgba(79,140,255,.7)}
+  .logbar .btn{padding:0 10px;height:28px;font-size:11px;flex:0 0 auto}
+  .seg{display:flex;border:1px solid var(--line2);border-radius:3px;overflow:hidden;flex:0 0 auto}
+  .seg button{background:transparent;border:0;color:var(--dim2);font-size:10.5px;height:26px;padding:0 9px;cursor:pointer;
+    font-family:inherit;transition:background .13s,color .13s}
+  .seg button+button{border-left:1px solid var(--line)}
+  .seg button:hover{color:var(--txt)}
+  .seg button.on{background:rgba(79,140,255,.22);color:#d3e2ff}
+
+  .row .at{white-space:nowrap}
+  .kpi-mini-l{font-size:9.5px;color:var(--dim2)}
+  .kpi-mini{font-size:18px;font-weight:600;line-height:1.25;font-variant-numeric:tabular-nums}
+  .kpi-mini small{font-size:9.5px;color:var(--dim2);font-weight:400;margin-left:2px}
+  .dash3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;border-top:1px solid var(--line);padding-top:14px}
+  .dash3>.panel:first-child{padding-right:18px}
+  .dash3>.panel+.panel{border-left:1px solid var(--line);padding-left:20px}
+  @media (max-width:920px){
+    .dash2{grid-template-columns:minmax(0,1fr)}
+    .dash3{grid-template-columns:minmax(0,1fr)}
+    #pulse{flex-wrap:wrap}
+    #pulse .pi{flex:1 0 33%}
+    .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+
+  /* ---------- 口令门 ---------- */
+  #gate{position:fixed;inset:0;z-index:99;display:none;place-items:center;background:#0a0b0e}
+  #gate.on{display:grid}
+  #gate .card{
+    width:320px;padding:24px 22px 20px;border-radius:4px;
+    background:#121419;border:1px solid var(--line2);text-align:left;
+    border-bottom:1px solid var(--line2);
+  }
+  #gate h2{margin:0 0 6px;font-size:15px;color:var(--txt);font-weight:600}
+  #gate p{margin:0 0 15px;font-size:11px;color:var(--dim);line-height:1.6}
+  #gate input{width:100%;height:34px;margin-bottom:9px;padding:0 11px;
+    border-radius:3px;border:1px solid var(--line2);background:#0c0e13;
+    color:var(--txt);font-size:14px;letter-spacing:3px;text-align:center;outline:none}
+  #gate input:focus{border-color:rgba(79,140,255,.7)}
+  #gate button{width:100%;height:34px;border:1px solid #3f79e6;border-radius:3px;
+    background:#2f6ce0;color:#fff;font-size:12.5px;cursor:pointer;font-family:inherit}
+  #gate button:hover{background:#3a76e8}
+  #gate .err{min-height:15px;margin-top:9px;font-size:10.5px;color:#e88994}
+  #gate .tip{margin-top:10px;font-size:10px;color:var(--dim2)}
+</style>
+</head>
+<body>
+<div id="gate">
+  <div class="card">
+    <h2 id="gate-title">控制台已锁定</h2>
+    <p id="gate-sub">这里存着她的记忆和你的模型配置，输口令才能进。</p>
+    <input id="gate-pin" type="password" inputmode="numeric" placeholder="口令" autocomplete="off" />
+    <input id="gate-pin2" type="password" inputmode="numeric" placeholder="再输一次" autocomplete="off" style="display:none" />
+    <button id="gate-go">进入</button>
+    <div class="err" id="gate-err"></div>
+    <div id="gate-recover-box" style="display:none;margin-top:10px">
+      <input id="gate-rec" placeholder="恢复码（形如 K7QM-3XPD-…）" autocomplete="off" style="margin-top:0" />
+      <button id="gate-rec-go" style="margin-top:8px">用恢复码重置</button>
+      <div class="tip" style="margin-top:6px">恢复码在 <b>pet-shell\userdata\console-recovery.txt</b> 里，设口令时自动生成。</div>
+    </div>
+    <div class="tip" id="gate-forgot" style="cursor:pointer;color:#9d8cff;display:none">忘了口令？</div>
+    <div class="tip" id="gate-tip">口令只保存加盐哈希，明文不落盘</div>
+  </div>
+</div>
+<div id="nav">
+  <div id="brand">
+    <span class="dot"></span>
+    <div><b>AI 桌宠</b><span>CONTROL PANEL</span></div>
+  </div>
+  <div class="nav-item on" data-page="dash"><span class="ico">◎</span>监控看板</div>
+  <div class="nav-item" data-page="mem"><span class="ico">✦</span>记忆偏好</div>
+  <div class="nav-item" data-page="aff"><span class="ico">♥</span>亲密度</div>
+  <div class="nav-item" data-page="model"><span class="ico">⌘</span>模型配置</div>
+  <div class="nav-item" data-page="voice"><span class="ico">♪</span>音色配置</div>
+  <div class="nav-item" data-page="look"><span class="ico">◐</span>形象与动作</div>
+  <div class="nav-item" data-page="tune"><span class="ico">⚙</span>调参</div>
+  <div class="nav-item" data-page="work"><span class="ico">⚒</span>任务与权限</div>
+  <div class="nav-item" data-page="tools"><span class="ico">⌗</span>能力台</div>
+  <div class="nav-item" data-page="about"><span class="ico">i</span>关于</div>
+  <div id="nav-foot">数据只写 E 盘<br />userdata/memory.json</div>
+</div>
+
+<div id="main">
+  <div id="top">
+    <div class="inline">
+      <span class="pill" id="pill-relay">—</span>
+      <span class="pill" id="pill-voice">—</span>
+      <button class="btn" id="btn-refresh">刷新</button>
+    </div>
+  </div>
+
+  <!-- 角色条：看板 / 记忆 / 亲密度 / 音色 / 模型 都跟着它切换 -->
+  <div id="who">
+    <div class="who-list" id="who-list"></div>
+    <span class="who-note" id="who-note"></span>
+  </div>
+
+  <!-- 看板 -->
+  <div class="page on" id="page-dash">
+    <!-- 实验舱：把她放进罩子里转着看，旁边挂读数 -->
+    <div class="tank" id="tank-one">
+      <div class="tank-stage">
+        <div class="tank-hud"><i></i>SUBJECT <b id="tank-code">—</b></div>
+        <div class="tank-floor"></div>
+        <div class="tank-fig"><img id="tank-img" alt="" /></div>
+      </div>
+      <div class="tank-side">
+        <div class="tank-title">
+          <h3 id="tank-name">—</h3>
+          <span class="sub" id="tank-sub"></span>
+        </div>
+        <div class="tank-read" id="tank-read"></div>
+      </div>
+    </div>
+
+    <!-- 整机实况：和上面那个角色视图并排，靠切换条第一格切过来 -->
+    <div class="tank-all" id="tank-all" style="display:none">
+      <div class="ta-hud"><i class="dot ok live"></i>RIG <b>这台机器</b></div>
+      <div id="pulse">
+        <div class="pi">
+          <div class="k"><i class="dot" id="p-dot-backend"></i>后端</div>
+          <div class="v" id="p-backend">—</div>
+        </div>
+        <div class="pi">
+          <div class="k"><i class="dot" id="p-dot-voice"></i>语音引擎</div>
+          <div class="v" id="p-engine">—</div>
+        </div>
+        <div class="pi">
+          <div class="k">桌面上的人</div>
+          <div class="v" id="p-stage">—</div>
+        </div>
+        <div class="pi">
+          <div class="k"><i class="dot" id="p-dot-relay"></i>对话路线</div>
+          <div class="v" id="p-relay">—</div>
+        </div>
+        <div class="pi">
+          <div class="k">当前客户端</div>
+          <div class="v" id="p-current">—</div>
+        </div>
+        <div class="pi">
+          <div class="k">已运行</div>
+          <div class="v" id="p-uptime">—</div>
+        </div>
+        <div class="pi">
+          <div class="k">外壳内存</div>
+          <div class="v" id="p-mem">—</div>
+        </div>
+      </div>
+      <div class="ta-roster-h">五位的情况 <span>· 点一行就切到那位的面板</span><b id="ta-sum"></b></div>
+      <div class="ta-roster" id="all-roster"></div>
+    </div>
+
+    <div class="dash2" id="dash2-one">
+      <div class="panel">
+        <h3>亲密度 <span class="sp"></span><span class="tag" id="aff-day"></span></h3>
+        <div id="aff-hero">
+          <div id="aff-ring">
+            <svg width="118" height="118">
+              <circle cx="59" cy="59" r="50" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="9"/>
+              <circle id="aff-arc" cx="59" cy="59" r="50" fill="none" stroke="#4f8cff" stroke-width="9"
+                stroke-linecap="round" stroke-dasharray="314" stroke-dashoffset="314"/>
+            </svg>
+            <div class="num"><b id="aff-pts">0</b><span id="aff-lv">陌生</span></div>
+          </div>
+          <div id="aff-info">
+            <div class="lv" id="aff-name">陌生</div>
+            <div class="note" id="aff-note">刚见面，客气得很</div>
+            <div class="bar"><i id="aff-bar" style="width:0%"></i></div>
+            <div class="hint" id="aff-next"></div>
+          </div>
+        </div>
+        <div class="lvline" id="lvline"></div>
+      </div>
+
+      <div class="panel">
+        <h3>近 7 天对话 <span class="tag" id="day-sum"></span><span class="sp"></span><span class="tag">累计 <b id="k-turns-inline">0</b> 轮</span></h3>
+        <div class="cols" id="day-cols"></div>
+        <div class="dash3" style="margin-top:12px">
+          <div>
+            <div class="hint" style="margin:0 0 6px">今天的账</div>
+            <div class="inline" style="gap:18px">
+              <div><div class="kpi-mini-l">今天对话</div><div class="kpi-mini"><b id="k-today">0</b><small>轮</small></div></div>
+              <div><div class="kpi-mini-l">记忆条目</div><div class="kpi-mini"><b id="k-facts">0</b><small>条</small></div></div>
+              <div><div class="kpi-mini-l">连续相处</div><div class="kpi-mini"><b id="k-days">0</b><small>天</small></div></div>
+            </div>
+          </div>
+          <div>
+            <div class="hint" style="margin:0 0 6px">记忆按标签</div>
+            <div class="tagbar" id="tagbar"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 整机视图下面这两栏也换成全站口径：别让「整机」里混着某一位的私账 -->
+    <div class="dash2" id="dash2-all" style="display:none">
+      <div class="panel">
+        <h3>五人的账 <span class="sp"></span><span class="tag">全员 · 不看大小</span></h3>
+        <div id="all-aff-rows"></div>
+      </div>
+      <div class="panel">
+        <h3>近 7 天 · 全站 <span class="tag" id="all-day-sum"></span><span class="sp"></span><span class="tag">累计 <b id="all-k-turns">0</b> 轮</span></h3>
+        <div class="cols" id="all-day-cols"></div>
+        <div class="dash3" style="margin-top:12px">
+          <div>
+            <div class="hint" style="margin:0 0 6px">今天的账 · 全站</div>
+            <div class="inline" style="gap:18px">
+              <div><div class="kpi-mini-l">今天对话</div><div class="kpi-mini"><b id="all-k-today">0</b><small>轮</small></div></div>
+              <div><div class="kpi-mini-l">记忆条目</div><div class="kpi-mini"><b id="all-k-facts">0</b><small>条</small></div></div>
+              <div><div class="kpi-mini-l">名册人数</div><div class="kpi-mini"><b id="all-k-roster">0</b><small>位</small></div></div>
+            </div>
+          </div>
+          <div>
+            <div class="hint" style="margin:0 0 6px">记忆按标签 · 全站</div>
+            <div class="tagbar" id="all-tagbar"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px">
+      <h3>运行日志 <span class="tag">外壳 + 后端 · 2 秒滚一次</span><span class="sp"></span>
+        <span class="pill" id="term-state">等待</span></h3>
+      <div class="logbar">
+        <div class="seg" id="log-src">
+          <button type="button" data-src="all" class="on">全部</button>
+          <button type="button" data-src="shell">外壳</button>
+          <button type="button" data-src="backend">后端</button>
+        </div>
+        <div class="seg" id="log-lv">
+          <button type="button" data-lv="all" class="on">全部</button>
+          <button type="button" data-lv="warn">注意</button>
+          <button type="button" data-lv="err">错误</button>
+        </div>
+        <input type="text" id="log-q" class="grow" placeholder="搜关键词：llm / mic / 熔断 / 转写 / 404…" />
+        <button type="button" class="btn ghost" id="log-pause">暂停</button>
+        <button type="button" class="btn ghost" id="log-open">日志目录</button>
+      </div>
+      <div id="term"></div>
+      <div class="hint" id="log-hint">想看模型到底回没回：来源切「后端」，搜 <b>llm-guard</b>。想看有没有在收音：搜 <b>听清你说</b>。</div>
+    </div>
+
+    <div class="dash3">
+      <div class="panel">
+        <h3>最近在聊什么 <span class="sp"></span><span class="tag">近 8 条</span></h3>
+        <div id="recent-turns"><div class="hint">还没有对话记录</div></div>
+      </div>
+      <div class="panel">
+        <h3>最近发生的事 <span class="sp"></span><span class="tag">全局共享</span></h3>
+        <div id="recent-events"><div class="hint">还没有事件</div></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- 记忆 -->
+  <div class="page" id="page-mem">
+    <div class="card">
+      <h2>加一条记忆 <span class="tag">会带进答话</span></h2>
+      <div class="inline">
+        <input type="text" id="fact-text" class="grow" placeholder="例如：我晚上写代码，别在早上安排事情" />
+        <select id="fact-tag" style="width:120px">
+          <option>偏好</option><option>身份</option><option>项目</option><option>习惯</option><option>称呼</option>
+        </select>
+        <select id="fact-scope" style="width:150px">
+          <option value="who">记给当前查看的人</option>
+          <option value="shared">五个人都记得</option>
+        </select>
+        <button class="btn primary" id="fact-add">记下</button>
+      </div>
+      <div class="hint">答话时按相关度挑 3~4 条带进上下文，不全塞。记给一个人，别人查不到；选「都记得」就共用一份。</div>
+    </div>
+    <div class="card">
+      <h2>记忆 · <span id="mem-who" style="color:#a8c6f5">—</span> <span class="tag" id="fact-count"></span></h2>
+      <div id="fact-list"><div class="hint">还没有记忆条目</div></div>
+    </div>
+    <div class="card">
+      <h2>最近对话 · <span id="turn-who" style="color:#a8c6f5">—</span> <span class="tag" id="turn-count"></span></h2>
+      <div id="turn-list"></div>
+      <div style="margin-top:12px"><button class="btn ghost danger" id="turns-clear">清空对话记录</button></div>
+    </div>
+  </div>
+
+  <!-- 亲密度 -->
+  <div class="page" id="page-aff">
+    <div class="card">
+      <h2>这是谁的账 · <span id="aff2-who" style="color:#a8c6f5">—</span><span class="sp"></span>
+        <span class="tag" id="aff2-day">—</span></h2>
+      <div class="aff-hero">
+        <div class="ring">
+          <svg width="132" height="132">
+            <circle cx="66" cy="66" r="56" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="10" />
+            <circle id="aff2-arc" cx="66" cy="66" r="56" fill="none" stroke="#4f8cff" stroke-width="10"
+              stroke-linecap="round" stroke-dasharray="352" stroke-dashoffset="352" />
+          </svg>
+          <div class="num"><b id="aff2-pts">0</b><span id="aff2-lv">—</span></div>
+        </div>
+        <div class="info">
+          <div class="lv" id="aff2-name">—</div>
+          <div class="note" id="aff2-note">—</div>
+          <div class="bar"><i id="aff2-bar" style="width:0%"></i></div>
+          <div class="hint" id="aff2-next"></div>
+        </div>
+      </div>
+      <div class="aff-rules">
+        <div class="rr"><b>+1</b><span>每聊一轮</span></div>
+        <div class="rr"><b>+5</b><span>被她记住的夸赞</span></div>
+        <div class="rr"><b>+3</b><span>每天第一次见面</span></div>
+        <div class="rr"><b>−1</b><span>打断她说话</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>所有人一起看 <span class="tag">点一行切过去</span></h2>
+      <div id="aff2-rows"></div>
+      <div class="hint" style="margin-top:10px">条子是「到下一级还差多少」，满格就是这一级到顶；各记各的账，不互相借。</div>
+    </div>
+    <div class="card">
+      <h2>等级表</h2>
+      <table class="ladder" id="ladder"></table>
+      <div class="hint">当前查看那位所在的等级整行高亮。</div>
+    </div>
+    <div class="card">
+      <h2>手动微调 <span class="tag">调试用</span></h2>
+      <div class="inline">
+        <button class="btn" data-bump="5">+5 夸她一句</button>
+        <button class="btn" data-bump="1">+1 聊一轮</button>
+        <button class="btn" data-bump="-1">−1 冷落她</button>
+      </div>
+      <div class="hint">平时别动，亲密度会被对话自然推上去。</div>
+    </div>
+  </div>
+
+  <!-- 模型 -->
+  <div class="page" id="page-model">
+    <div class="card">
+      <h2>回答路线 <span class="tag">A 默认 · B 优先 · C 兜底</span></h2>
+      <div class="vlist" id="route-list"></div>
+    </div>
+    <div class="card">
+      <h2>对话大脑 · <span id="model-who" style="color:#a8c6f5">—</span> <span class="tag">只在「本机模型」路线生效</span></h2>
+      <div class="hint" style="margin:0 0 12px" id="m-own">每个人的模型可以不一样；后端只有一个大脑，谁的配置落到后端，这里会写清楚。</div>
+      <div class="grid g2">
+        <div>
+          <label class="f">提供方</label>
+          <select id="m-provider">
+            <option value="ollama_llm">本机 Ollama</option>
+            <option value="openai_compatible_llm">OpenAI 兼容（任意中转/自建）</option>
+            <option value="deepseek_llm">DeepSeek</option>
+            <option value="lmstudio_llm">LM Studio</option>
+            <option value="gemini_llm">Gemini</option>
+            <option value="zhipu_llm">智谱 GLM</option>
+          </select>
+        </div>
+        <div>
+          <label class="f">模型名</label>
+          <input type="text" id="m-name" placeholder="qwen2.5:7b-instruct-q4_K_M" />
+        </div>
+      </div>
+      <label class="f">接口地址</label>
+      <input type="text" id="m-base" placeholder="http://localhost:11434/v1" />
+      <label class="f">API Key</label>
+      <input type="password" id="m-key" placeholder="本机 Ollama 留空即可" />
+      <div class="inline" style="margin-top:14px">
+        <button class="btn primary" id="m-save">保存并重启后端</button>
+        <button class="btn" id="m-test">测一下</button>
+        <button class="btn ghost" id="m-list">列出本机模型</button>
+        <span class="pill" id="m-state">—</span>
+      </div>
+      <div class="hint" style="margin-top:10px">
+        存给她就只影响她一个人，不用重启。主窗那位的这套会同时写进 <code>conf.yaml</code>，下次冷启动还是它。
+      </div>
+      <div id="m-models" style="margin-top:12px"></div>
+    </div>
+    <div class="card" id="sys-card">
+      <h2>她的人设 · <span id="sys-who" style="color:#a8c6f5">—</span> <span class="tag">只在本机模型路线生效</span></h2>
+      <div class="hint" style="margin:0 0 10px">
+        只有「本机 Ollama」这条路线才会把这段发出去；切到云端 API 时这一块自动隐藏，也不会注入 —— 聪明的大模型不需要手写性格，写了反而占 token、把它压笨。
+      </div>
+      <textarea id="sys-text" rows="4" maxlength="400" placeholder="写称呼和禁忌就够，比如：叫她名字，别说教，不用书面语。"></textarea>
+      <div class="inline" style="margin-top:12px">
+        <button class="btn primary" id="sys-save">存给她</button>
+        <button class="btn ghost" id="sys-clear">清空</button>
+        <span class="pill" id="sys-state">—</span>
+      </div>
+      <div class="hint" style="margin-top:8px" id="sys-note">—</div>
+    </div>
+  </div>
+
+  <!-- 音色 -->
+  <div class="page" id="page-voice">
+    <div class="card">
+      <h2>音色 · <span id="voice-who" style="color:#a8c6f5">—</span> <span class="tag">edge-tts</span></h2>
+      <div class="hint" style="margin:0 0 12px" id="v-own">—</div>
+      <div class="vlist" id="voice-list"></div>
+      <label class="f">语速 <span id="v-speed-num" style="color:var(--txt)"></span></label>
+      <input type="range" id="v-speed" min="-30" max="40" step="5" style="width:100%" />
+      <div class="inline" style="margin-top:14px">
+        <button class="btn primary" id="v-save">保存给她</button>
+        <button class="btn" id="v-try">让她说一句</button>
+      </div>
+      <div class="hint" style="margin-top:10px">这里只决定「开麦后是什么声音」；开麦点桌宠右上角麦克风。各人的设定各自存，轮到谁说话自动换。</div>
+    </div>
+  </div>
+
+  <!-- 形象 -->
+  <div class="page" id="page-look">
+    <div class="card">
+      <h2>名册 <span class="tag" id="roster-count"></span><span class="sp"></span><span class="tag">全局 · 加进来的人跟内置那几位完全平级</span></h2>
+      <div id="roster"></div>
+      <div class="inline" style="margin-top:10px">
+        <button class="btn primary" id="girl-add-toggle">＋ 新加一位</button>
+        <span class="hint" style="margin:0" id="girl-add-tip">配置页会跟着多出一栏，默认全用全局那套</span>
+      </div>
+      <div id="girl-add-form" style="display:none;margin-top:12px">
+        <div class="inline">
+          <input type="text" id="ga-name" class="grow" placeholder="名字，例如：小夏（喊她就用这个名字）" />
+          <button class="btn" id="ga-pick">挑立绘</button>
+        </div>
+        <div class="inline" style="margin-top:8px">
+          <span class="hint" style="margin:0" id="ga-file">不挑图就先借星澜那套立绘</span>
+          <span class="sp"></span>
+          <button class="btn primary" id="ga-ok">加进名册</button>
+          <button class="btn ghost" id="ga-cancel">取消</button>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>形象来源 <span class="tag">立绘 / 3D，随时切</span></h2>
+      <div class="inline">
+        <button class="btn primary" id="fig-sprite">立绘（现在用的）</button>
+        <button class="btn" id="fig-vrm">3D</button>
+        <span class="hint" style="margin:0" id="fig-tip">一个形象 = 一张立绘 + 一份 3D 模型（3D 可以没有，没做好切过去会自动退回立绘）。</span>
+      </div>
+      <div class="hint" style="margin-top:14px">3D 模型（<b>.vrm</b>，真三维 + 骨骼，能走能坐能转头，这才是能做动作的那一档）：</div>
+      <div id="vrm-rows" style="margin-top:6px"></div>
+      <div class="hint" style="margin-top:8px">
+        放模型：把 <b>.vrm</b> 丢进 <code id="vrm-path">assets\pet-3d\vrm</code>，回来点「刷新」，对应那位的下拉里就多一项，选它就上机。
+        <button class="btn" id="vrm-open" style="margin-left:8px;margin-top:6px">打开模型目录</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>换形象 <span class="tag">通用形象包含全部菜单</span></h2>
+      <div class="gal" id="gal"></div>
+    </div>
+    <div class="card">
+      <h2>桌面上站着谁 <span class="tag">各是各的，可全回屋</span></h2>
+      <div class="gal" id="troupe"></div>
+      <div class="hint" style="margin-top:10px">点她上场就多一个能单独拖走的桌宠，再点回屋。谁被点中，谁就是当前跟你说话的人。</div>
+    </div>
+    <div class="card">
+      <h2>气泡与提示 <span class="tag">全局</span></h2>
+      <div class="grid g2">
+        <div>
+          <label class="f">气泡停留</label>
+          <select id="b-sec">
+            <option value="6">6 秒</option>
+            <option value="10">10 秒</option>
+            <option value="12">12 秒（默认）</option>
+            <option value="20">20 秒</option>
+            <option value="40">40 秒</option>
+            <option value="0">一直显示</option>
+          </select>
+        </div>
+        <div>
+          <label class="f">开关</label>
+          <div class="inline">
+            <button class="btn ghost" id="b-status">状态气泡</button>
+            <button class="btn ghost" id="b-say">对话字幕</button>
+            <button class="btn ghost" id="b-mictag">「在听」小标</button>
+            <button class="btn ghost" id="b-aff">亲密度徽章</button>
+          </div>
+        </div>
+      </div>
+      <div class="hint" style="margin-top:10px">状态气泡是人物旁边那句「听你说…／说话中…」；对话字幕是她答的话。停留时间管这些字多久消失。</div>
+    </div>
+    <div class="card">
+      <h2>让她动一下</h2>
+      <div class="inline" id="act-row"></div>
+    </div>
+  </div>
+
+  <!-- 调参 -->
+  <div class="page" id="page-tune">
+    <div class="card">
+      <h2>调参 <span class="tag">全局 · 改完立刻生效</span></h2>
+      <div class="hint">填超范围会被弹回，不会写坏配置。「大脑守卫」那组真生效在后端，显示的就是后端此刻的值。</div>
+      <div class="inline" style="margin-top:12px">
+        <button class="btn" id="tune-save">全部保存</button>
+        <button class="btn ghost" id="tune-reset">恢复默认</button>
+        <span class="hint" id="tune-tip" style="margin:0;align-self:center"></span>
+      </div>
+    </div>
+    <div class="card" id="tune-list">
+      <div class="hint">正在读取参数表…</div>
+    </div>
+  </div>
+
+  <!-- 任务与权限 -->
+  <div class="page" id="page-work">
+    <div class="card">
+      <h2>任务频道 <span class="tag" id="task-count">0</span><span class="sp"></span>
+        <button class="btn ghost" id="task-clear">清空记录</button></h2>
+      <div class="hint">一件活一个频道。左边挑一件，右边看它从头到尾干了什么（2 秒刷一次），能叫停、能插一句。</div>
+      <div id="chan">
+        <div id="chan-list"></div>
+        <div id="chan-body"><div class="hint" style="padding:16px 4px">左边挑一件活。</div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>手脚多大（权限） <span class="tag">全局 · 不分人</span></h2>
+      <div class="hint">三档跟豆包客户端的授权对齐，立刻生效；只管「动手」，聊天唤人不受限。</div>
+      <div class="inline" style="margin-top:11px" id="perm-row"></div>
+      <div class="hint" id="perm-note" style="margin-top:10px;line-height:1.9"></div>
+      <div class="inline" style="margin-top:14px" id="backup-row"></div>
+      <div class="hint" id="backup-note" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card">
+      <h2>启动默认</h2>
+      <div class="inline" id="start-row"></div>
+      <div class="hint" style="margin-top:9px">只管开机那一刻；平时随手开关照旧（Alt+I / 麦克风）。</div>
+    </div>
+
+    <div class="card">
+      <h2>自动发送</h2>
+      <div class="inline" id="autosend-row"></div>
+      <div class="hint" style="margin-top:9px">
+        交给<b>本机客户端</b>时最后那一下要不要替你按。抢不到前台就退回<b>只复制</b>，不会往别的窗口瞎按；网页版不生效。
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>模型接工具</h2>
+      <div class="hint">
+        规则认不出的活，先问模型「你打算用哪个工具」。它选得出就本地真跑，选不出才出任务包交客户端。开着<b>工程模式</b>时，模型能自己建目录、整套写文件（codebase）、再跑一遍自检命令（run，只准 node/python/pwsh 起头、只碰 E/D 盘），小网页和小工具它自己就能做完。
+      </div>
+      <div class="inline" style="margin-top:11px" id="brain-row"></div>
+      <div class="hint" id="brain-note" style="margin-top:9px"></div>
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        <input type="text" id="brain-q" placeholder="试一句：E 盘根目录那几个空脚本清理掉" style="flex:1 1 320px">
+        <button class="btn ghost" id="brain-try">看它会选哪个</button>
+        <button class="btn ghost" id="brain-run">真跑一轮</button>
+      </div>
+      <div class="hint" id="brain-out" style="margin-top:9px;white-space:pre-wrap;line-height:1.85"></div>
+    </div>
+
+    <div class="card">
+      <h2>派活规则</h2>
+      <div class="hint">接到活按这张表派给谁；被点名的人自己干，除非你明说「外包/找人」。</div>
+      <div id="delegate-table" style="margin-top:10px"></div>
+      <div class="inline" style="margin-top:11px">
+        <button class="btn" id="delegate-save">保存派活表</button>
+        <span class="hint" id="delegate-tip" style="margin:0;align-self:center"></span>
+      </div>
+      <div class="inline" id="work-toggles" style="margin-top:14px"></div>
+    </div>
+
+    <div class="card">
+      <h2>本机客户端（扫描自动填）</h2>
+      <div class="hint">开始菜单、Program Files、PATH 都翻一遍，扫到就记进设置，以后唤起不用手抄路径。</div>
+      <div class="hint" style="margin-top:8px;line-height:1.9">
+        <b>两条路不一样，别混。</b>聊天问答走内嵌网页，因为桌宠读不到本机客户端窗口里的回答；<b>真正派任务</b>时才把活打包交给本机桌面版，进去之后能自动粘贴（客户端冷启动慢的话会隔 3 秒再试一次）。
+      </div>
+      <div id="apps-table" style="margin-top:10px"></div>
+      <div class="inline" style="margin-top:11px;flex-wrap:wrap">
+        <button class="btn" id="apps-scan">重新扫描本机</button>
+        <button class="btn ghost" id="apps-pick">手动指定程序…</button>
+        <button class="btn ghost" id="apps-follow">顺带换脸：关</button>
+        <span class="hint" id="apps-tip" style="margin:0;align-self:center"></span>
+      </div>
+      <div class="hint" style="margin-top:8px">「顺带换脸」＝开客户端时把桌宠形象切到这一位。「手动指定」给扫不到的程序手挑一个 exe / lnk。这两件原来在右键菜单的「工作台」组里，现在收到这儿。</div>
+    </div>
+  </div>
+
+  <!-- 能力台 -->
+  <div class="page" id="page-tools">
+    <div class="card">
+      <h2>试一句话 <span class="tag" id="tools-perm">—</span></h2>
+      <div class="inline" style="margin-top:10px">
+        <input type="text" id="tool-text" placeholder="说一句话：先看它被认成哪个工具、抽出什么参数、权限够不够" style="flex:1 1 auto">
+        <button class="btn" id="tool-plan">看会怎么走</button>
+        <button class="btn primary" id="tool-run">真跑</button>
+      </div>
+      <div id="tool-out" style="margin-top:11px"></div>
+    </div>
+
+    <div class="card">
+      <h2>四类能力 <span class="tag" id="tools-count">0</span>
+        <input type="text" id="tools-q" placeholder="搜能力：翻译 / 找文件 / 客户端…" style="width:230px;margin-left:10px;font-size:11px;padding:4px 9px">
+        <span class="sp"></span>
+        <span class="hint" style="margin:0">点组头折叠 · 点「只看这类」聚焦</span></h2>
+      <div class="tw" id="tools-table"></div>
+    </div>
+
+    <div class="card">
+      <h2>加一个自己的 <span class="tag">上限 20</span></h2>
+      <div class="hint">模板里 %1 %2 = 句子里的第几个路径（自动加引号），%* = 整句原话。存下只记模板；真跑照旧要「全部」档、过黑名单、弹确认。</div>
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;max-width:820px;margin-top:4px">
+        <div><label class="f">名字</label><input type="text" id="ct-name" placeholder="数文件个数"></div>
+        <div><label class="f">触发词（逗号分隔，最多 8 个）</label><input type="text" id="ct-words" placeholder="数文件, 几个文件"></div>
+        <div style="grid-column:1/-1"><label class="f">命令模板</label><input type="text" id="ct-cmd" placeholder="(Get-ChildItem -Recurse %1 | Measure-Object).Count"></div>
+        <div><label class="f">参数说明（只给人看）</label><input type="text" id="ct-args" placeholder="%1（目录）"></div>
+        <div><label class="f">边界 · 超时（秒）</label><input type="text" id="ct-timeout" placeholder="120"></div>
+        <div style="grid-column:1/-1"><label class="f">入参（一行一个「键:说明」，可留空）</label>
+          <textarea id="ct-params" rows="2" placeholder="q:搜什么&#10;dir:在哪个目录找（可选）"></textarea></div>
+        <div style="grid-column:1/-1"><label class="f">边界 · 能碰哪</label><input type="text" id="ct-where" placeholder="工作根内（E:/D:），C 盘只读"></div>
+      </div>
+      <div class="inline" style="margin-top:11px">
+        <button class="btn primary" id="ct-save">存下</button>
+        <button class="btn ghost" id="ct-reset">清空表单</button>
+        <span class="hint" id="ct-tip" style="margin:0;align-self:center"></span>
+      </div>
+      <div class="tw" id="ct-list" style="margin-top:12px"></div>
+    </div>
+  </div>
+
+  <!-- 关于 -->
+  <div class="page" id="page-about">
+    <div class="card">
+      <h2>文件位置</h2>
+      <div class="hint" id="about-paths" style="line-height:1.9"></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+let S = null;
+
+function toast(t) {
+  const el = $("#toast");
+  el.textContent = t;
+  el.classList.add("on");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("on"), 1800);
+}
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+}
+// 这活走的哪条路：本地工具 / 模型 / 客户端（跟任务牌上的标签同一套说法）
+const ROUTE_LBL = { local: "本地工具", model: "模型", client: "客户端", ego: "ego 同屏" };
+function fmtTime(ts) {
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, "0");
+  return p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+
+// ---------------- 页面切换
+// 现在没有页头大标题了，这张表只留作「合法页签白名单」（url hash 用它校验）
+const PAGES = { dash: 1, mem: 1, aff: 1, model: 1, voice: 1, look: 1, tune: 1, work: 1, tools: 1, about: 1 };
+const TITLES = PAGES;
+$$(".nav-item").forEach((n) => {
+  n.addEventListener("click", () => goPage(n.dataset.page));
+});
+
+function goPage(p) {
+  const item = $$(".nav-item").find((x) => x.dataset.page === p);
+  if (!item) return;
+  $$(".nav-item").forEach((x) => x.classList.remove("on"));
+  item.classList.add("on");
+  $$(".page").forEach((x) => x.classList.remove("on"));
+  const page = $("#page-" + p);
+  if (page) page.classList.add("on");
+  $("#main").scrollTop = 0;
+  // 只有真正按人分的页才亮出「当前查看」；全局页（形象/调参/权限/关于）不摆这排，免得空占一行
+  const WHO_PAGES = { dash: 1, mem: 1, aff: 1, model: 1, voice: 1 };
+  // 整机实况只是看板上的一个视图；离开看板就回到「某一位」，免得别的页也跟着没主人
+  if (p !== "dash" && allView) setAllView(false);
+  const whoBox = $("#who");
+  if (whoBox) whoBox.style.display = WHO_PAGES[p] ? "" : "none";
+  const noteBox = $("#who-note");
+  if (noteBox) noteBox.style.display = p === "dash" ? "" : "none";
+  if (p === "tune") renderTune();
+  if (p === "work") renderWork(S);
+  if (p === "tools") renderTools();
+}
+// 从桌宠菜单跳进来时带页签，例如 pet:console:#mem
+window.__goPage = goPage;
+if (location.hash) {
+  const h = location.hash.replace("#", "");
+  if (TITLES[h]) setTimeout(() => goPage(h), 60);
+}
+
+// ---------------- 渲染
+function renderAff(a) {
+  if (!a) return;
+  $("#aff-pts").textContent = a.points;
+  $("#aff-lv").textContent = a.levelName;
+  $("#aff-name").textContent = a.levelName + " · Lv." + a.level;
+  $("#aff-note").textContent = a.levelNote;
+  $("#aff-bar").style.width = Math.round(a.progress * 100) + "%";
+  const arc = $("#aff-arc");
+  arc.setAttribute("stroke-dashoffset", String(314 - 314 * a.progress));
+  $("#aff-day").textContent = a.today ? "今天已见过" : "今天还没见";
+  $("#aff-next").textContent = a.next
+    ? "再 " + (a.next.at - a.points) + " 点升到「" + a.next.name + "」"
+    : "已经到顶了，羁绊拉满";
+}
+
+// ---------------- 实验舱（看板顶上那个玻璃罩）
+// 罩子里永远是「当前查看」那位：数据只读 st.me 这一份，别再去拼全局值。
+let tankSig = "";
+let girlImg = "";
+
+function tankUrl(p) {
+  const base = (S && S.assetBase) || "http://127.0.0.1:12393/pet-assets/";
+  const dir = (p && p.dir) || (p && p.id ? p.id + "/" : "");
+  return base + dir + "base.png";
+}
+
+const PROVIDER_NAME = {
+  ollama_llm: "本机 Ollama",
+  openai_compatible_llm: "OpenAI 兼容",
+  deepseek_llm: "DeepSeek",
+  lmstudio_llm: "LM Studio",
+  gemini_llm: "Gemini",
+  zhipu_llm: "智谱 GLM",
+  claude_llm: "Claude",
+};
+
+function shortVoice(id) {
+  return String(id || "")
+    .replace(/^(zh-CN|zh-TW|en-US|ja-JP)-/, "")
+    .replace(/Neural$/, "");
+}
+
+// 一行读数：左边标签（可带小标），右边值；中间可选一条细进度（0~100）
+function tankRow(label, value, tag, pct) {
+  const v = String(value == null || value === "" ? "—" : value);
+  const p = pct == null ? null : Math.max(0, Math.min(100, Math.round(pct)));
+  return (
+    '<div class="tread"><span class="l">' + esc(label) +
+    (tag ? '<i class="t">' + esc(tag) + "</i>" : "") + "</span>" +
+    (p == null ? "" : '<i class="bar"><i style="width:' + p + '%"></i></i>') +
+    '<span class="v" title="' + esc(v) + '">' + esc(v) + "</span></div>"
+  );
+}
+
+function renderTank(st) {
+  const img = $("#tank-img");
+  if (!img) return;
+  const ps = (st && st.personas) || [];
+  const me = st && st.me;
+  if (!me || !ps.length) return;
+
+  $("#tank-code").textContent = String(me.id).toUpperCase() + (me.custom ? " · 自建" : "");
+  $("#tank-name").textContent = me.name + (me.note ? " · " + me.note : "");
+
+  const fl = [];
+  if (me.host) fl.push('<span class="fl ok">主位</span>');
+  fl.push(me.onStage ? '<span class="fl ok">在桌面</span>' : '<span class="fl">在屋里</span>');
+  if (me.live) fl.push('<span class="fl live">这套大脑正在跑</span>');
+  else if (me.pooled) fl.push('<span class="fl">大脑已备着</span>');
+  fl.push('<span class="fl' + (me.ownCount ? "" : " dim") + '">' + (me.ownCount ? "自有 " + me.ownCount + " 项" : "全用默认") + "</span>");
+  const sub = $("#tank-sub");
+  if (sub) sub.innerHTML = fl.join("");
+
+  const src = tankUrl(me);
+  if (tankSig !== src) {
+    tankSig = src;
+    img.style.opacity = ".18";
+    img.onload = () => {
+      img.style.opacity = "1";
+    };
+    img.onerror = () => {
+      img.style.opacity = ".12";
+    };
+    img.src = src;
+  }
+
+  // 只报「现在是什么」，不再挂「继承/全局/共用」这类相对标注 —— 值已经说明一切。
+  // 这里放的全是「这一位自己的配置」；整机共用的东西在页面最底下单独一块。
+  const speedTxt = me.speed ? (me.speed > 0 ? "+" : "") + me.speed + "%" : "0%";
+  $("#tank-read").innerHTML = [
+    tankRow("对话大脑", me.brain || "—"),
+    tankRow("路线", PROVIDER_NAME[me.provider] || me.provider || "本机 Ollama"),
+    tankRow("嗓子", shortVoice(me.voice)),
+    tankRow("音速", speedTxt),
+    tankRow("人设", me.systemLen ? me.systemLen + " 字" : "未写"),
+    tankRow("体型", Math.round((Number(me.scale) || 0.75) * 100) + "%", "", Math.round((Number(me.scale) || 0.75) * 100)),
+    tankRow(
+      "亲密度",
+      me.affName + " Lv." + me.affLv + " · " + me.aff + " 点",
+      "",
+      Math.round(((S && S.affinity && S.affinity.progress) || 0) * 100)
+    ),
+    tankRow("记忆", me.memory + " 条"),
+    tankRow("今天", me.today + " 轮"),
+    tankRow("累计对话", me.turnsAll + " 轮"),
+    tankRow("大脑状态", me.live ? "这套正在跑" : me.pooled ? "已备着" : "没挂载"),
+  ].join("");
+}
+
+// ---------------- 整机实况：跟「某一位」的舱并列的另一个视图
+// 切换条第一格切过来；这里只读 st.all（全站口径）与 st.pulse（机器活着的样子）
+let allView = false;
+try {
+  allView = localStorage.getItem("dashAll") === "1";
+} catch (e) {}
+
+function applyView() {
+  const one = $("#tank-one");
+  const all = $("#tank-all");
+  if (!one || !all) return;
+  one.style.display = allView ? "none" : "";
+  all.style.display = allView ? "" : "none";
+  const d1 = $("#dash2-one"), d2 = $("#dash2-all");
+  if (d1) d1.style.display = allView ? "none" : "";
+  if (d2) d2.style.display = allView ? "" : "none";
+  const cur = (S && S.who) || "";
+  $$("#who-list .who-chip").forEach((b) => {
+    const isAll = b.dataset.who === "__all";
+    b.classList.toggle("on", isAll ? allView : !allView && b.dataset.who === cur);
+  });
+  const note = $("#who-note");
+  if (note) note.style.visibility = allView ? "hidden" : "";
+}
+
+function setAllView(v) {
+  allView = !!v;
+  try {
+    localStorage.setItem("dashAll", allView ? "1" : "0");
+  } catch (e) {}
+  applyView();
+}
+window.__viewAll = setAllView;
+
+function renderAll(st) {
+  const box = $("#all-roster");
+  if (!box) return;
+  const ps = (st && st.personas) || [];
+  const all = (st && st.all) || {};
+  box.innerHTML = ps
+    .map((p) => {
+      const where = p.host ? (p.onStage ? "主位 · 在场" : "主位 · 在屋里") : p.onStage ? "在场" : "在屋里";
+      const br = String(p.model || "—").replace(/[-_]q\d.*$/i, "");
+      const vv = String(p.voice || "—").replace(/^(zh-CN|zh-TW|en-US)-/, "").replace(/Neural$/, "");
+      return (
+        '<div class="ar' + (p.onStage ? " on" : "") + '" data-to="' + esc(p.id) + '">' +
+        '<img src="' + esc(tankUrl(p)) + '" alt="" onerror="this.style.visibility=\'hidden\'" />' +
+        '<div class="nm">' + esc(p.name) + "</div>" +
+        '<div class="st">' + (p.onStage ? "<i>●</i> " : "") + esc(where) + "</div>" +
+        '<div class="br">' + esc(br) + "</div>" +
+        '<div class="vv">' + esc(vv) + "</div>" +
+        '<div class="af">' + esc(p.affName) + " Lv." + p.affLv + " · " + p.aff + " 点" + "</div>" +
+        '<div class="go">›</div>' +
+        "</div>"
+      );
+    })
+    .join("");
+  $$("#all-roster .ar").forEach((el) =>
+    el.addEventListener("click", async () => {
+      setAllView(false);
+      const r = await window.petCtl.whoPick(el.dataset.to);
+      if (r && r.ok) refresh();
+    })
+  );
+  const sum = $("#ta-sum");
+  if (sum) {
+    const liveName = (ps.find((x) => x.id === all.liveWho) || {}).name || "";
+    sum.textContent =
+      "全站 " + (all.turns || 0) + " 轮 · 今天 " + (all.today || 0) + " 轮 · 记忆 " + (all.facts || 0) + " 条 · 池里 " +
+      (all.pool || 0) + " 份大脑" + (liveName ? "，后端正装着" + liveName + "这套" : "");
+  }
+
+  // —— 下面两栏：全站口径，跟当前看的是谁无关
+  const rows = $("#all-aff-rows");
+  if (rows) {
+    const mx = Math.max(1, ...ps.map((p) => p.aff || 0));
+    rows.innerHTML = ps
+      .map(
+        (p) =>
+          '<div class="arow" data-to="' + esc(p.id) + '">' +
+          '<div class="nm">' + esc(p.name) + "</div>" +
+          '<div class="bb"><i style="width:' + Math.round(((p.aff || 0) / mx) * 100) + '%"></i></div>' +
+          '<div class="pt">' + esc(p.affName) + " Lv." + p.affLv + " · " + (p.aff || 0) + " 点</div></div>"
+      )
+      .join("");
+    $$("#all-aff-rows .arow").forEach((el) =>
+      el.addEventListener("click", async () => {
+        setAllView(false);
+        const r = await window.petCtl.whoPick(el.dataset.to);
+        if (r && r.ok) refresh();
+      })
+    );
+  }
+  const acols = $("#all-day-cols");
+  if (acols) {
+    const ser = all.series || [];
+    const mx2 = Math.max(1, ...ser.map((x) => x.n || 0));
+    const su = ser.reduce((a, b) => a + (b.n || 0), 0);
+    acols.innerHTML = ser
+      .map((x) => {
+        const n = x.n || 0;
+        const h = n ? Math.max(8, Math.round((n / mx2) * 84)) : 3;
+        return (
+          '<div class="c"><div class="n">' + (n || "") + "</div>" +
+          '<div class="bx' + (n ? "" : " zero") + '" style="height:' + h + 'px"></div>' +
+          '<div class="d">' + esc(x.label || "") + "</div></div>"
+        );
+      })
+      .join("");
+    if (!su) acols.insertAdjacentHTML("afterbegin", '<div class="cols-empty">最近 7 天全站还没有对话</div>');
+    const ds = $("#all-day-sum");
+    if (ds) ds.textContent = su ? "共 " + su + " 轮" : "还没有记录";
+    const kt = $("#all-k-turns");
+    if (kt) kt.textContent = all.turns || 0;
+    const ktd = $("#all-k-today");
+    if (ktd) ktd.textContent = all.today || 0;
+    const kf = $("#all-k-facts");
+    if (kf) kf.textContent = all.facts || 0;
+    const kr = $("#all-k-roster");
+    if (kr) kr.textContent = all.roster || ps.length;
+  }
+  const atb = $("#all-tagbar");
+  if (atb) {
+    const tags2 = all.tagStat || [];
+    if (!tags2.length) atb.innerHTML = '<div class="hint">还没有记忆条目</div>';
+    else {
+      const tmx = Math.max(1, ...tags2.map((t) => t.n));
+      atb.innerHTML = tags2
+        .slice(0, 6)
+        .map(
+          (t) =>
+            '<div class="t"><span class="nm">' + esc(t.tag) + "</span>" +
+            '<span class="bb"><i style="width:' + Math.round((t.n / tmx) * 100) + '%"></i></span>' +
+            '<span class="num">' + t.n + "</span></div>"
+        )
+        .join("");
+    }
+  }
+}
+
+// 名册：一人一行，谁是自己加的、谁在场，一眼看完；移出就在这里
+function renderRoster() {
+  const box = $("#roster");
+  if (!box) return;
+  const ps = (S && S.personas) || [];
+  const cnt = $("#roster-count");
+  if (cnt) cnt.textContent = ps.length + " 位";
+  box.innerHTML = ps
+    .map((p) => {
+      const tg = [];
+      if (p.host) tg.push("主位");
+      if (p.onStage) tg.push("在场");
+      if (p.custom) tg.push("自建");
+      return (
+        '<div class="rst" data-rid="' + esc(p.id) + '">' +
+        '<img src="' + esc(tankUrl(p)) + '" alt="" onerror="this.style.visibility=\'hidden\'" />' +
+        '<div class="nm"><b>' + esc(p.name) + "</b><span>" + esc(p.note || p.id) + "</span></div>" +
+        '<div class="tg">' + tg.map((t) => "<i>" + esc(t) + "</i>").join("") + "</div>" +
+        (p.custom
+          ? '<button class="btn ghost danger" data-delgirl="' + esc(p.id) + '">移出名册</button>'
+          : '<span class="hint" style="margin:0;font-size:10.5px">内置</span>') +
+        "</div>"
+      );
+    })
+    .join("");
+  $$("#roster [data-delgirl]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const gone = b.dataset.delgirl;
+      const r = await window.petCtl.girlDel(gone);
+      toast(r && r.ok ? r.note || "已移出名册" : "没移掉：" + ((r && r.error) || ""));
+      if (r && r.ok) {
+        // 只有删掉的正是「当前查看」那位，才把视线挪回通用；否则保持不动
+        if (S && S.who === gone) await window.petCtl.whoPick("xinglan");
+        refresh();
+      }
+    })
+  );
+}
+
+function openGirlAdd(open) {
+  const f = $("#girl-add-form");
+  if (!f) return;
+  f.style.display = open ? "" : "none";
+  if (open) $("#ga-name").focus();
+}
+
+function resetGirlAdd() {
+  openGirlAdd(false);
+  $("#ga-name").value = "";
+  girlImg = "";
+  $("#ga-file").textContent = "不挑图就先借星澜那套立绘";
+}
+
+function renderDash(st) {
+  const p = st.pulse || {};
+  const cfg = st.cfg || {};
+
+  // —— 脉搏条
+  const be = $("#p-backend"), beDot = $("#p-dot-backend");
+  if (p.busy) {
+    be.textContent = "重启中";
+    beDot.className = "dot warn";
+  } else if (p.backendReady) {
+    be.textContent = "就绪";
+    beDot.className = "dot ok live";
+  } else {
+    be.textContent = "未连上";
+    beDot.className = "dot bad";
+  }
+  const en = $("#p-engine"), enDot = $("#p-dot-voice");
+  const eng = String(p.engine || "-");
+  en.textContent = eng + (p.volc ? " · 火山" : "");
+  enDot.className = "dot " + (p.voiceOn ? "ok live" : "warn");
+
+  $("#p-stage").innerHTML = (p.troupeCount || 0) + "<small>位在场</small>";
+  const rl = $("#p-relay"), rlDot = $("#p-dot-relay");
+  rl.textContent = p.relay ? "客户端" : "本机模型";
+  rlDot.className = "dot " + (p.relay ? "ok" : "");
+  const cu = $("#p-current");
+  if (cu) {
+    const w = cfg.workspaceLabel || "—";
+    cu.textContent = w;
+    cu.title = w;
+  }
+
+  const up = Number(p.uptime || 0);
+  const hh = Math.floor(up / 3600), mm = Math.floor((up % 3600) / 60), ss = up % 60;
+  $("#p-uptime").innerHTML =
+    (hh > 0 ? hh + "<small>时</small>" : "") + (hh > 0 || mm > 0 ? mm + "<small>分</small>" : "") + ss + "<small>秒</small>";
+  $("#p-mem").innerHTML = (p.rss || 0) + "<small>MB</small>";
+
+  // —— 计数（用专门的数字字段，别拿数组）
+  $("#k-today").textContent = st.todayTurns || 0;
+  $("#k-facts").textContent = st.factCount || 0;
+  $("#k-days").textContent = (st.affinity && st.affinity.days) || 0;
+  $("#k-turns-inline").textContent = st.turnCount || 0;
+
+  // —— 近 7 天柱
+  const cols = $("#day-cols");
+  const series = st.series || [];
+  const max = Math.max(1, ...series.map((x) => x.n || 0));
+  const sum = series.reduce((a, b) => a + (b.n || 0), 0);
+  $("#day-sum").textContent = sum ? "共 " + sum + " 轮" : "还没有记录";
+  cols.innerHTML = series
+    .map((x) => {
+      const n = x.n || 0;
+      const h = n ? Math.max(8, Math.round((n / max) * 84)) : 3;
+      return (
+        '<div class="c"><div class="n">' + (n || "") + "</div>" +
+        '<div class="bx' + (n ? "" : " zero") + '" style="height:' + h + 'px"></div>' +
+        '<div class="d">' + esc(x.label || "") + "</div></div>"
+      );
+    })
+    .join("");
+  if (!sum) {
+    cols.insertAdjacentHTML(
+      "afterbegin",
+      '<div class="cols-empty">最近 7 天还没有经面板发出的对话（在客户端里聊的不进这本账）</div>'
+    );
+  }
+
+  // —— 记忆标签分布
+  const tb = $("#tagbar");
+  const tags = st.tagStat || [];
+  if (!tags.length) tb.innerHTML = '<div class="hint">还没有记忆条目</div>';
+  else {
+    const tmax = Math.max(1, ...tags.map((t) => t.n));
+    tb.innerHTML = tags
+      .slice(0, 6)
+      .map(
+        (t) =>
+          '<div class="t"><span class="nm">' + esc(t.tag) + "</span>" +
+          '<span class="bb"><i style="width:' + Math.round((t.n / tmax) * 100) + '%"></i></span>' +
+          '<span class="num">' + t.n + "</span></div>"
+      )
+      .join("");
+  }
+
+  // —— 最近对话 / 事件
+  const rt = $("#recent-turns");
+  const lastTurns = st.recent || [];
+  if (!lastTurns.length) rt.innerHTML = '<div class="hint">还没有对话记录</div>';
+  else
+    rt.innerHTML = lastTurns
+      .slice()
+      .reverse()
+      .map(
+        (t) =>
+          '<div class="row"><span class="who ' + (t.role === "ai" ? "ai" : "me") + '">' +
+          (t.role === "ai" ? "她" : "你") + '</span><div class="tx">' + esc(t.text) +
+          '</div><div class="at">' + fmtTime(t.at) + "</div></div>"
+      )
+      .join("");
+
+  const ev = $("#recent-events");
+  const lastEvents = st.events || [];
+  if (!lastEvents.length) ev.innerHTML = '<div class="hint">还没有事件</div>';
+  else
+    ev.innerHTML = lastEvents
+      .slice()
+      .reverse()
+      .map((e) => '<div class="row"><div class="tx">' + esc(e.text) + '</div><div class="at">' + fmtTime(e.at) + "</div></div>")
+      .join("");
+  // 原来这里还有一块「当前配置」四格，内容和实验舱读数重复，已删；
+  // 里面唯一不重复的「当前客户端」挪到了底部整机实况条
+}
+
+// 六级脚印：走到哪亮到哪
+function renderLvLine(a) {
+  const box = $("#lvline");
+  if (!box || !S) return;
+  const lv = (a && a.level) || 0;
+  box.innerHTML = (S.levels || [])
+    .map(
+      (l) =>
+        '<div class="st' + (l.lv <= lv ? " on" : "") + '"><i></i>' + esc(l.name.slice(0, 2)) + "</div>"
+    )
+    .join("");
+}
+
+// 实时日志流（外壳 + 后端，结构化）
+let termSig = "";
+let logSrc = "all";
+let logLv = "all";
+let logQ = "";
+let logPaused = false;
+
+function logRow(it) {
+  const t = String(it.text || "");
+  let k = "";
+  if (it.mod === "stage") k = "k-stage";
+  else if (it.mod === "drag") k = "k-drag";
+  else if (it.mod === "voice") k = "k-voice";
+  else if (it.mod === "ctl") k = "k-ctl";
+  const lv = it.lv === "err" ? "lv-err" : it.lv === "warn" ? "lv-warn" : "";
+  const srcLabel = it.src === "backend" ? "后端" : "外壳";
+  return (
+    '<div class="ln ' + k + " " + lv + '">' +
+    '<span class="tt">' + esc(it.t || "--:--:--") + "</span>" +
+    '<span class="src ' + (it.src === "backend" ? "backend" : "shell") + '">' + srcLabel + "</span>" +
+    (it.mod ? '<span class="mod">' + esc(it.mod) + "</span>" : "") +
+    '<span class="tx">' + esc(t) + "</span></div>"
+  );
+}
+
+async function renderTerm(force) {
+  const box = $("#term");
+  if (!box) return;
+  if (logPaused && !force) return;
+  let r = null;
+  try {
+    r = await window.petCtl.logs({ lines: 240, src: logSrc });
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    if (/锁定/.test(msg)) {
+      box.innerHTML = '<div class="empty">控制台已锁定，输入口令后才给看日志。</div>';
+      $("#term-state").textContent = "锁定中";
+    } else {
+      $("#term-state").textContent = "读不到";
+    }
+    return;
+  }
+  if (!r || !r.ok) {
+    $("#term-state").textContent = "读不到";
+    return;
+  }
+  const items = r.items || (r.lines || []).map((l) => ({ t: l.at, text: l.text, src: "shell", lv: "info" }));
+  const q = logQ.trim().toLowerCase();
+  const list = items.filter((it) => {
+    if (logLv === "err" && it.lv !== "err") return false;
+    if (logLv === "warn" && it.lv === "info") return false;
+    if (!q) return true;
+    return (String(it.text || "") + " " + String(it.mod || "")).toLowerCase().indexOf(q) >= 0;
+  });
+
+  const sig = logSrc + "|" + logLv + "|" + q + "|" + list.length + "|" +
+    ((list[list.length - 1] || {}).text || "") + "|" + r.size;
+  if (sig === termSig) {
+    $("#term-state").textContent = list.length + " 行";
+    return;
+  }
+  termSig = sig;
+
+  // 正序、最新在底部；只有本来就贴着底才自动跟随，往上看历史时别被拽回来
+  const near = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">没有匹配的日志。换个关键词，或把来源/级别切回「全部」。</div>';
+  } else {
+    box.innerHTML = list.map(logRow).join("");
+  }
+  $("#term-state").textContent = list.length + " 行";
+  $("#term-state").className = "pill ok";
+  if (near || force) box.scrollTop = box.scrollHeight;
+}
+
+// 日志面板的三个筛选 + 暂停 + 打开目录
+let logBarBound = false;
+function bindLogBar() {
+  if (logBarBound) return;
+  logBarBound = true;
+  $$("#log-src button").forEach((b) => {
+    b.addEventListener("click", () => {
+      logSrc = b.dataset.src;
+      $$("#log-src button").forEach((x) => x.classList.toggle("on", x === b));
+      renderTerm(true);
+    });
+  });
+  $$("#log-lv button").forEach((b) => {
+    b.addEventListener("click", () => {
+      logLv = b.dataset.lv;
+      $$("#log-lv button").forEach((x) => x.classList.toggle("on", x === b));
+      renderTerm(true);
+    });
+  });
+  const q = $("#log-q");
+  if (q) {
+    let tmr = null;
+    q.addEventListener("input", () => {
+      clearTimeout(tmr);
+      tmr = setTimeout(() => {
+        logQ = q.value || "";
+        renderTerm(true);
+      }, 220);
+    });
+  }
+  const p = $("#log-pause");
+  if (p) {
+    p.addEventListener("click", () => {
+      logPaused = !logPaused;
+      p.textContent = logPaused ? "继续" : "暂停";
+      p.classList.toggle("primary", logPaused);
+      if (!logPaused) renderTerm(true);
+    });
+  }
+  const o = $("#log-open");
+  if (o) {
+    o.addEventListener("click", async () => {
+      try {
+        const r = await window.petCtl.logsOpen();
+        if (!r || !r.ok) toast("打不开日志目录：" + ((r && r.error) || "未知原因"));
+      } catch (e) {
+        toast("打不开日志目录");
+      }
+    });
+  }
+  // 自检用：口令门挡着的时候 startLive 不会跑，得有个口子单独刷新一次
+  window.__logRefresh = () => renderTerm(true);
+  window.__logFilter = (src, lv, q) => {
+    if (src) logSrc = src;
+    if (lv) logLv = lv;
+    if (q !== undefined) logQ = q;
+    return renderTerm(true);
+  };
+}
+
+function renderFacts() {
+  const list = $("#fact-list");
+  const facts = (S && S.facts) || [];
+  $("#fact-count").textContent = facts.length + " 条";
+  if (!facts.length) {
+    list.innerHTML = '<div class="hint">还没有记忆条目，上面加一条试试</div>';
+    return;
+  }
+  list.innerHTML = facts
+    .map(
+      (f) =>
+        '<div class="fact"><span class="tg">' + esc(f.tag) + "</span>" +
+        (f.who ? "" : '<span class="tg" style="color:#7f8894;border-color:rgba(255,255,255,.07)">共享</span>') +
+        '<div class="tx">' + esc(f.text) +
+        '</div><span class="hit">用过 ' + (f.hit || 0) + ' 次</span>' +
+        '<button class="del" data-fid="' + f.id + '" title="删掉">×</button></div>'
+    )
+    .join("");
+  $$("#fact-list .del").forEach((b) => {
+    b.addEventListener("click", async () => {
+      await window.petCtl.delFact(b.dataset.fid);
+      toast("删掉了");
+      refresh();
+    });
+  });
+}
+
+function renderTurns() {
+  const box = $("#turn-list");
+  const turns = (S && S.turns) || [];
+  $("#turn-count").textContent = turns.length + " 条";
+  if (!turns.length) {
+    box.innerHTML = '<div class="hint">还没有对话</div>';
+    return;
+  }
+  box.innerHTML = turns
+    .slice()
+    .reverse()
+    .map(
+      (t) =>
+        '<div class="row"><span class="who ' + (t.role === "ai" ? "ai" : "me") + '">' +
+        (t.role === "ai" ? "她" : "你") + '</span><div class="tx">' + esc(t.text) +
+        '</div><div class="at">' + fmtTime(t.at) + "</div></div>"
+    )
+    .join("");
+}
+
+function renderLadder(a) {
+  const box = $("#ladder");
+  if (!box) return;
+  box.innerHTML =
+    "<tr><th>等级</th><th>名称</th><th>门槛</th><th>她这会儿像什么样</th></tr>" +
+    (S.levels || [])
+      .map(
+        (l) =>
+          '<tr class="' + (a && a.level === l.lv ? "on" : "") + '"><td>Lv.' + l.lv + "</td><td>" +
+          l.name + "</td><td>≥ " + l.min + "</td><td>" + l.note + "</td></tr>"
+      )
+      .join("");
+}
+
+// 亲密度页：大环 + 全员对照（每条账各算各的，条子是「离下一级还有多远」）
+function renderAffPage(a) {
+  if (!a) return;
+  const me = (S && S.me) || {};
+  const set = (id, v) => {
+    const el = $("#" + id);
+    if (el) el.textContent = v;
+  };
+  set("aff2-who", me.name || (S && S.who) || "—");
+  set("aff2-pts", a.points);
+  set("aff2-lv", a.levelName);
+  set("aff2-name", a.levelName + " · Lv." + a.level);
+  set("aff2-note", a.levelNote);
+  set("aff2-day", a.today ? "今天已见过" : "今天还没见");
+  set(
+    "aff2-next",
+    a.next ? "再 " + (a.next.at - a.points) + " 点升到「" + a.next.name + "」" : "已经到顶了，羁绊拉满"
+  );
+  const bar = $("#aff2-bar");
+  if (bar) bar.style.width = Math.round((a.progress || 0) * 100) + "%";
+  const arc = $("#aff2-arc");
+  if (arc) arc.setAttribute("stroke-dashoffset", String(352 - 352 * (a.progress || 0)));
+
+  const rows = $("#aff2-rows");
+  if (!rows) return;
+  const levels = (S && S.levels) || [];
+  const ps = ((S && S.personas) || []).slice().sort((x, y) => (y.aff || 0) - (x.aff || 0));
+  rows.innerHTML = ps
+    .map((p) => {
+      const cur = levels.find((l) => l.lv === (p.affLv || 0)) || { min: 0 };
+      const nx = levels.find((l) => l.lv === (p.affLv || 0) + 1) || null;
+      const span = nx ? Math.max(1, nx.min - (cur.min || 0)) : 0;
+      const pct = nx ? Math.max(0, Math.min(100, Math.round((((p.aff || 0) - (cur.min || 0)) / span) * 100))) : 100;
+      return (
+        '<div class="aff-row' + (p.id === ((S && S.who) || "") ? " on" : "") + '" data-aw="' + esc(p.id) + '">' +
+        '<span class="nm">' + esc(p.name) + "<em>" + esc(p.affName || "") + " Lv." + (p.affLv || 0) + "</em></span>" +
+        '<i class="bar"><i style="width:' + pct + '%"></i></i>' +
+        '<span class="pt">' + (p.aff || 0) + " 点</span></div>"
+      );
+    })
+    .join("");
+  $$("#aff2-rows .aff-row").forEach((el) =>
+    el.addEventListener("click", async () => {
+      if (el.dataset.aw === ((S && S.who) || "")) return;
+      const r = await window.petCtl.whoPick(el.dataset.aw);
+      if (r && r.ok) refresh();
+    })
+  );
+}
+
+// 人设：只服务本机小模型。云端 API 一律不显示、不注入（注入在 main.js 里也按 provider 挡了一次）。
+let sysLoadedFor = "";
+function readProvider() {
+  const sel = $("#m-provider");
+  return (sel && sel.value) || (S && S.modelCfg && S.modelCfg.provider) || "ollama_llm";
+}
+function applySysCard(prov) {
+  const card = $("#sys-card");
+  if (!card) return;
+  const p = prov || readProvider();
+  card.style.display = p === "ollama_llm" ? "" : "none";
+}
+async function loadSysText() {
+  const ta = $("#sys-text");
+  if (!ta) return;
+  const who = (S && S.who) || "";
+  const head = $("#sys-who");
+  if (head) head.textContent = (S && S.me && S.me.name) || who || "—";
+  if (sysLoadedFor === who || document.activeElement === ta) return;
+  sysLoadedFor = who;
+  try {
+    const r = await window.petCtl.personaGet(who);
+    if (!S || S.who !== who) return;
+    ta.value = (r && r.system) || "";
+    const st = $("#sys-state");
+    if (st) st.textContent = ta.value.trim() ? ta.value.trim().length + " 字" : "没写";
+  } catch (e) {
+    /* 后端没起来也不影响别的页 */
+  }
+}
+
+function renderModel() {
+  const c = (S && S.modelCfg) || {};
+  $("#m-provider").value = c.provider || "ollama_llm";
+  $("#m-name").value = c.model || "";
+  $("#m-base").value = c.base_url || "";
+  $("#m-key").value = c.api_key || "";
+  $("#m-state").textContent = S.backendBusy ? "后端重启中…" : "后端就绪";
+  $("#m-state").className = "pill " + (S.backendBusy ? "off" : "ok");
+  // 这一份是谁的、什么时候生效 —— 现在换人是热切换，不用重启也不用挪主窗
+  const own = $("#m-own");
+  if (own) {
+    const who = (S && S.who) || "";
+    const isHost = who && who === ((S && S.cfg && S.cfg.persona) || "");
+    const live = S && S.liveLlm && S.liveLlm.who === who;
+    own.innerHTML = isHost
+      ? "这是<b>主窗那位</b>的配置，会同时写进 <code>conf.yaml</code>（下次冷启动还是这套）。"
+      : live
+      ? "这是<b>她自己的</b>配置，后端此刻跑的就是这套。"
+      : "这是<b>她自己的</b>配置，存着；轮到她说话时自动切过去，不用重启。";
+  }
+  const btn = $("#m-save");
+  if (btn) {
+    const who = (S && S.who) || "";
+    const isHost = who && who === ((S && S.cfg && S.cfg.persona) || "");
+    btn.textContent = isHost ? "保存这套大脑" : "存给她";
+  }
+  // 这块只在本机模型路线出现；下拉里换到云端 API 会立刻收起
+  applySysCard();
+  loadSysText();
+  const sn = $("#sys-note");
+  if (sn) {
+    const p = readProvider();
+    sn.textContent =
+      p === "ollama_llm"
+        ? "本机模型跑在本机，这段不花钱；建议 200 字内，别写长剧本。"
+        : "当前是云端 API 路线，人设不会发出去，所以这块收起来了。";
+  }
+}
+
+function renderVoice() {
+  const list = $("#voice-list");
+  const vs = (S && S.voices) || [];
+  list.innerHTML = vs
+    .map(
+      (v) =>
+        '<div class="vchip' + (v.id === (S.voice && S.voice.id) ? " on" : "") + '" data-vid="' + v.id + '">' +
+        esc(v.label) + "</div>"
+    )
+    .join("");
+  $$("#voice-list .vchip").forEach((c) => {
+    c.addEventListener("click", () => {
+      $$("#voice-list .vchip").forEach((x) => x.classList.remove("on"));
+      c.classList.add("on");
+      window.__pickedVoice = c.dataset.vid;
+    });
+  });
+  window.__pickedVoice = S.voice && S.voice.id;
+  const sp = (S.voice && S.voice.speed) || 0;
+  $("#v-speed").value = sp;
+  $("#v-speed-num").textContent = (sp > 0 ? "+" : "") + sp + "%";
+  const own = $("#v-own");
+  if (own) {
+    const v = (S && S.voice) || {};
+    const live = String(v.live || "");
+    own.innerHTML = v.own
+      ? "这是她<b>自己的</b>音色，已经存着；轮到她开口就会换成这一把。"
+      : "还没单独给她配过，现在用的是全局那套。保存一次就变成她专属的。";
+    if (live && v.own && live !== v.id) {
+      own.innerHTML += ' 后端此刻在用的是 <b>' + esc(live) + "</b>，不是她。";
+    }
+  }
+}
+
+// 「每一位的建模」：一行一个人。建模跟着人走，在这改就是给那一位挂模型
+function renderL2DRows() {
+  const box = $("#l2d-rows");
+  if (!box || !S) return;
+  const c = S.cfg || {};
+  const ps = S.personas || [];
+  const models = c.l2dList || [];
+  box.innerHTML = ps
+    .map((p) => {
+      const cur = p.l2d || "";
+      const ok = !!p.l2dOk;
+      const list = models.slice();
+      if (cur && list.indexOf(cur) < 0) list.unshift(cur); // 配置里有、目录里没有：也列出来标红
+      const opts = ['<option value="">未建模（只有立绘）</option>'];
+      list.forEach((m) => {
+        opts.push(
+          '<option value="' + esc(m) + '"' + (m === cur ? " selected" : "") + ">" + esc(m) + "</option>"
+        );
+      });
+      const st = ok
+        ? '<span class="st ok">已建模 · ' + esc(cur) + "</span>"
+        : cur
+        ? '<span class="st no">目录里没有 · ' + esc(cur) + "</span>"
+        : '<span class="st no">未建模</span>';
+      return (
+        '<div class="l2d-row" data-lid="' + esc(p.id) + '"><b>' + esc(p.name) + "</b>" + st +
+        '<select data-l2ds="' + esc(p.id) + '">' + opts.join("") + "</select></div>"
+      );
+    })
+    .join("");
+  $$("#l2d-rows select").forEach((sel) => {
+    sel.addEventListener("change", async () => {
+      const r = await window.petCtl.setPref("l2d:" + sel.dataset.l2ds, sel.value);
+      toast(
+        r && r.ok
+          ? sel.value
+            ? "建模已挂上：" + sel.value
+            : "这位只看立绘"
+          : "没成：" + ((r && r.error) || "未知原因")
+      );
+      refresh();
+    });
+  });
+}
+
+// 「每一位的 3D 模型」：一行一个人。同样是挂在那一位身上，换人跟着走
+// 注意：控制台每两秒会被主进程推一次 state，这里**不能整块重建**，
+// 否则用户刚点开的下拉会被立刻换掉、看起来像"打开就自己折回去"。
+// 做法：结构没变就只就地更新文字/选项；下拉正在交互时一个字都不动。
+function vrmAliasMap() {
+  return (S && S.cfg && S.cfg.vrmAlias) || {};
+}
+function vrmLabel(m) {
+  const a = vrmAliasMap()[m];
+  return a ? a + "（" + m + "）" : m;
+}
+function renderVRMRows() {
+  const box = $("#vrm-rows");
+  if (!box || !S) return;
+  // 正在改名：整块别碰，等用户敲完
+  if (box.querySelector("[data-renaming]")) return;
+  const c = S.cfg || {};
+  const ps = S.personas || [];
+  const models = (c.vrmList || []).slice();
+  const alias = c.vrmAlias || {};
+  if (!models.length) {
+    if (box.dataset.empty !== "1") {
+      box.innerHTML =
+        '<div class="hint" style="margin:0">3D 模型目录里还没有 .vrm 文件。丢一个进去（名字随意），这里就会出现候选。</div>';
+      box.dataset.empty = "1";
+    }
+    return;
+  }
+  box.dataset.empty = "0";
+
+  const rows = ps.map((p) => {
+    const cur = p.vrm || "";
+    const list = models.slice();
+    if (cur && list.indexOf(cur) < 0) list.unshift(cur);
+    return { id: p.id, name: p.name, cur, ok: !!p.vrmOk, list };
+  });
+
+  const wantIds = rows.map((r) => r.id).join("|");
+  const haveIds = Array.from(box.querySelectorAll(".l2d-row"))
+    .map((el) => el.dataset.vid || "")
+    .join("|");
+
+  if (wantIds !== haveIds) {
+    // 人变了（加人/删人）才重建一次
+    box.innerHTML = rows
+      .map((r) => {
+        const opts = ['<option value="">没有 3D（只有立绘）</option>'];
+        r.list.forEach((m) => {
+          opts.push('<option value="' + esc(m) + '">' + esc(vrmLabel(m)) + "</option>");
+        });
+        const st = r.ok
+          ? '<span class="st ok">已接上 · ' + esc(alias[r.cur] || r.cur) + "</span>"
+          : r.cur
+          ? '<span class="st no">文件没了 · ' + esc(r.cur) + "</span>"
+          : '<span class="st no">未配 3D</span>';
+        return (
+          '<div class="l2d-row" data-vid="' + esc(r.id) + '"><b>' + esc(r.name) + "</b>" + st +
+          '<select data-vrms="' + esc(r.id) + '" data-sig="' +
+          esc(r.list.map((m) => m + "=" + (alias[m] || "")).join("|")) + '">' + opts.join("") + "</select>" +
+          '<button class="btn" data-ren="' + esc(r.id) + '" style="padding:2px 7px;font-size:12px;margin-left:6px" title="给选中的建模起个显示名">✎</button>' +
+          "</div>"
+        );
+      })
+      .join("");
+    rows.forEach((r) => {
+      const sel = box.querySelector('select[data-vrms="' + r.id + '"]');
+      if (sel) sel.value = r.cur;
+    });
+    bindVRMRows(box);
+    return;
+  }
+
+  // 结构没变：就地更新
+  rows.forEach((r) => {
+    const row = box.querySelector('.l2d-row[data-vid="' + r.id + '"]');
+    if (!row) return;
+    const st = row.querySelector(".st");
+    if (st) {
+      const txt = r.ok
+        ? "已接上 · " + (alias[r.cur] || r.cur)
+        : r.cur
+        ? "文件没了 · " + r.cur
+        : "未配 3D";
+      if (st.textContent !== txt) st.textContent = txt;
+      const cls = r.ok ? "st ok" : "st no";
+      if (st.className !== cls) st.className = cls;
+    }
+    const sel = row.querySelector("select[data-vrms]");
+    if (!sel) return;
+    // 用户正在这个下拉里挑：完全不碰，连选项都不重排
+    if (document.activeElement === sel) return;
+    const sig = r.list.map((m) => m + "=" + (alias[m] || "")).join("|");
+    if (sel.dataset.sig !== sig) {
+      const keep = sel.value;
+      sel.innerHTML =
+        ['<option value="">没有 3D（只有立绘）</option>']
+          .concat(r.list.map((m) => '<option value="' + esc(m) + '">' + esc(vrmLabel(m)) + "</option>"))
+          .join("");
+      sel.dataset.sig = sig;
+      sel.value = keep;
+    }
+    if (sel.value !== r.cur) sel.value = r.cur;
+  });
+}
+function bindVRMRows(box) {
+  box.querySelectorAll("select[data-vrms]").forEach((sel) => {
+    sel.addEventListener("change", async () => {
+      const r = await window.petCtl.setPref("vrm:" + sel.dataset.vrms, sel.value);
+      toast(
+        r && r.ok
+          ? sel.value
+            ? "3D 模型已挂上：" + vrmLabel(sel.value)
+            : "这位不走 3D"
+          : "没成：" + ((r && r.error) || "未知原因")
+      );
+      refresh();
+    });
+  });
+  box.querySelectorAll("button[data-ren]").forEach((btn) => {
+    btn.addEventListener("click", () => startVrmRename(btn.dataset.ren));
+  });
+}
+// 给某一位当前选中的建模起显示名（文件名不动，只改下拉里显示的那几个字）
+function startVrmRename(id) {
+  const box = $("#vrm-rows");
+  const p = (S && S.personas ? S.personas : []).find((x) => x.id === id);
+  const cur = p && p.vrm;
+  if (!cur) return toast("先在这位的下拉里选一个建模，再改名");
+  const row = box.querySelector('.l2d-row[data-vid="' + id + '"]');
+  const sel = row && row.querySelector("select");
+  if (!row || !sel) return;
+  const old = vrmAliasMap()[cur] || "";
+  const inp = document.createElement("input");
+  inp.className = "inp";
+  inp.setAttribute("data-renaming", "1");
+  inp.value = old;
+  inp.placeholder = "起个名（留空=用文件名 " + cur + "）";
+  inp.style.minWidth = "170px";
+  inp.style.marginLeft = "6px";
+  sel.style.display = "none";
+  sel.after(inp);
+  inp.focus();
+  inp.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return;
+    done = true;
+    const v = inp.value.trim();
+    inp.remove();
+    sel.style.display = "";
+    if (!save) return;
+    if (v === old) return;
+    const r = await window.petCtl.setPref("vrmname:" + cur, v);
+    toast(r && r.ok ? (v ? "名字改成：" + v : "已恢复成文件名") : "没成：" + ((r && r.error) || "未知原因"));
+    refresh();
+  };
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); finish(false); }
+  });
+  inp.addEventListener("blur", () => finish(true));
+}
+
+function renderLook() {
+  const gal = $("#gal");
+  const ps = (S && S.personas) || [];
+  gal.innerHTML = ps
+    .map((p) => {
+      const sc = Math.round((Number(p.scale) || 0.75) * 100);
+      return (
+        '<div class="p' + (p.id === S.cfg.persona ? " on" : "") + '" data-pid="' + p.id + '">' +
+        "<b>" + esc(p.name) + (p.host ? " · 主位" : "") + "</b><span>" + esc(p.note) + "</span>" +
+        '<input class="sc" type="range" min="25" max="150" step="5" value="' + sc +
+        '" data-sc="' + p.id + '" title="只改她自己的大小" />' +
+        '<em class="scn" data-scn="' + p.id + '">' + sc + "%</em>" +
+        "</div>"
+      );
+    })
+    .join("");
+  $$("#gal .p").forEach((el) => {
+    el.addEventListener("click", async (ev) => {
+      if (ev.target && ev.target.dataset && ev.target.dataset.sc) return; // 点滑条不算换人
+      await window.petCtl.setPersona(el.dataset.pid);
+      toast("主位换成她了");
+      refresh();
+    });
+  });
+  // 每人一份体型：拖完停手才写，别一路刷高频 IPC
+  $$("#gal .sc").forEach((r) => {
+    let t = null;
+    r.addEventListener("input", () => {
+      const v = Number(r.value);
+      const lab = $('[data-scn="' + r.dataset.sc + '"]');
+      if (lab) lab.textContent = v + "%";
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        await window.petCtl.setPref("scale:" + r.dataset.sc, v / 100);
+      }, 260);
+    });
+  });
+  const acts = [
+    ["wave", "挥挥手"], ["nod", "点点头"], ["jump", "跳一下"],
+    ["spin", "转个圈"], ["shy", "害羞一下"], ["bounce", "轻轻弹"],
+  ];
+  $("#act-row").innerHTML = acts.map((a) => '<button class="btn" data-act="' + a[0] + '">' + a[1] + "</button>").join("");
+  $$("#act-row .btn").forEach((b) => {
+    b.addEventListener("click", () => window.petCtl.act(b.dataset.act));
+  });
+}
+
+// 回答路线：A 客户端接力（默认）/ B 云端 API / C 本机 ollama
+const ROUTES = [
+  ["client", "A · 客户端接力", "交给已装的桌面客户端答，桌宠只转述（默认）"],
+  ["api", "B · 云端 API", "填地址/模型/Key，本机直接答；B 不通退 C"],
+  ["ollama", "C · 本机 Ollama", "完全本地、不花钱；需要本机 ollama 在跑"],
+];
+
+function curRoute() {
+  const c = S && S.cfg;
+  if (!c) return "client";
+  if (c.relay) return "client";
+  const p = (S.modelCfg && S.modelCfg.provider) || "ollama_llm";
+  return p === "ollama_llm" ? "ollama" : "api";
+}
+
+function renderRoute() {
+  const box = $("#route-list");
+  if (!box) return;
+  const on = curRoute();
+  box.innerHTML = ROUTES.map(
+    (r) =>
+      '<div class="vchip' + (r[0] === on ? " on" : "") + '" data-route="' + r[0] + '"><b>' +
+      esc(r[1]) + "</b> · " + esc(r[2]) + "</div>"
+  ).join("");
+  $$("#route-list .vchip").forEach((el) => {
+    el.addEventListener("click", async () => {
+      const k = el.dataset.route;
+      if (k === "client") {
+        await window.petCtl.setRelay(true);
+        toast("回答走客户端");
+      } else {
+        await window.petCtl.setRelay(false);
+        $("#m-provider").value = k === "ollama" ? "ollama_llm" : "openai_compatible_llm";
+        toast(k === "ollama" ? "回答走本机 Ollama（记得下面保存）" : "回答走云端 API（记得填 Key 并保存）");
+      }
+      refresh();
+    });
+  });
+}
+
+// 气泡停留 + 三个开关
+function renderBubble() {
+  const c = S && S.cfg;
+  if (!c) return;
+  const sel = $("#b-sec");
+  if (sel) {
+    const want = String(c.bubbleSec == null ? 12 : c.bubbleSec);
+    sel.value = Array.from(sel.options).some((o) => o.value === want) ? want : "12";
+  }
+  const mark = (id, on) => {
+    const b = $(id);
+    if (!b) return;
+    b.classList.toggle("primary", !!on);
+    b.classList.toggle("ghost", !on);
+  };
+  mark("#b-status", c.statusBubble);
+  mark("#b-say", c.sayBubble);
+  mark("#b-mictag", c.micTag !== false);
+  mark("#b-aff", c.affinityBadge);
+  // 形象来源：当前用哪条就点亮哪个（2D 建模那一档已下线，只留立绘和 3D）
+  const src = c.figureSource || "sprite";
+  mark("#fig-sprite", src !== "vrm");
+  mark("#fig-vrm", src === "vrm");
+  // 「（现在用的）」得跟着实际来源走，不能写死在立绘那个按钮上
+  {
+    const bs = $("#fig-sprite"), bv = $("#fig-vrm");
+    if (bs) bs.textContent = src === "vrm" ? "立绘" : "立绘（现在用的）";
+    if (bv) bv.textContent = src === "vrm" ? "3D（现在用的）" : "3D";
+  }
+  // 3D 目录就显示主进程给的那条真实路径（不写死，跟着配置走）
+  const vp = $("#vrm-path");
+  const vdir = (c.cfg && c.cfg.vrmDir) || (S && S.cfg && S.cfg.vrmDir) || "";
+  if (vp && vdir) vp.textContent = vdir;
+  renderVRMRows();
+}
+
+function renderTroupe() {
+  const box = $("#troupe");
+  if (!box) return;
+  const ps = (S && S.personas) || [];
+  const list = (S && S.troupe) || [];
+  const main = S && S.cfg ? S.cfg.persona : "";
+  box.innerHTML = ps
+    .map((p) => {
+      const on = list.indexOf(p.id) >= 0;
+      const note = on ? "在桌面站着 · 点她回屋" : "在屋里 · 点她上场";
+      return (
+        '<div class="p' + (on ? " on" : "") + '" data-tid="' + p.id + '"><b>' +
+        (on ? "✓ " : "") + esc(p.name) + "</b><span>" + esc(note) + "</span></div>"
+      );
+    })
+    .join("");
+  $$("#troupe .p").forEach((el) => {
+    el.addEventListener("click", async () => {
+      const r = await window.petCtl.troupe(el.dataset.tid);
+      if (!r || !r.ok) toast("这一下没成，看下桌宠还在不在");
+      refresh();
+    });
+  });
+}
+
+function renderAbout() {
+  const box = $("#about-paths");
+  if (!box || !S || !S.paths) return;
+  const rows = [
+    ["记忆数据", "memory", S.paths.memory],
+    ["外壳配置", "settings", S.paths.settings],
+    ["日志目录", "logs", S.paths.logs],
+    ["后端配置", "conf", S.paths.conf],
+    ["立绘帧", "frames", S.paths.frames],
+    ["素材目录", "assets", S.paths.assets],
+  ];
+  box.innerHTML = rows
+    .map(
+      ([name, key, p]) =>
+        '<div class="prow" data-pk="' + key + '"><span class="pn">' + esc(name) + "</span>" +
+        '<span class="pp" title="' + esc(p || "") + '">' + esc(p || "—") + "</span>" +
+        '<span class="pb">打开 ›</span></div>'
+    )
+    .join("");
+  $$("#about-paths .prow").forEach((el) =>
+    el.addEventListener("click", async () => {
+      const r = await window.petCtl.pathOpen(el.dataset.pk);
+      toast(r && r.ok ? "已打开" : "打不开：" + ((r && r.error) || ""));
+    })
+  );
+}
+
+function renderPills() {
+  const on = !!(S.cfg && S.cfg.relay);
+  const r = $("#pill-relay");
+  r.textContent = on ? "对话 → 客户端" : "对话 → 本机模型";
+  r.className = "pill " + (on ? "ok" : "");
+  const v = $("#pill-voice");
+  v.textContent = S.cfg && S.cfg.voiceOn ? "麦克风 开" : "麦克风 关";
+  v.className = "pill " + (S.cfg && S.cfg.voiceOn ? "ok" : "off");
+}
+
+// ---------------- 任务与权限
+// 权限档位、启动默认、派活表、本机客户端路径、任务记录。
+// 数据全部来自主进程推来的 st.work / st.apps / st.workspaces，这里只画和改。
+function permWord(k) {
+  return { read: "读", write: "写", all: "全部" }[k] || k;
+}
+function statePill(s) {
+  return '<span class="pill">' + esc(s || "") + "</span>";
+}
+// 角色条：控制台里所有"分人"的页都跟着它走
+function renderWho(st) {
+  const box = $("#who-list");
+  if (!box) return;
+  const list = (st && st.personas) || [];
+  const cur = (st && st.who) || "";
+  // 第一格是「整机实况」：它不是一个角色，是跟角色并列的一个视图
+  const allChip =
+    '<button type="button" class="who-chip' + (allView ? " on" : "") + '" data-who="__all">' +
+    '<i class="d"></i>整机实况</button>';
+  box.innerHTML =
+    allChip +
+    list
+      .map((p) => {
+        const on = !allView && p.id === cur;
+        return (
+          '<button type="button" class="who-chip' + (on ? " on" : "") + '" data-who="' + esc(p.id) + '">' +
+          '<i class="d"></i>' + esc(p.name || p.id) +
+          (p.host ? '<span class="st">主窗</span>' : p.onStage ? '<span class="st">在场</span>' : "") +
+          "</button>"
+        );
+      })
+      .join("");
+  $$("#who-list .who-chip").forEach((b) => {
+    b.addEventListener("click", async () => {
+      if (b.dataset.who === "__all") {
+        // 纯前端视图切换，不写后端；切回来时还是上次看的那位
+        setAllView(true);
+        return;
+      }
+      setAllView(false);
+      const r = await window.petCtl.whoPick(b.dataset.who);
+      if (r && r.ok) refresh();
+      else toast((r && r.error) || "切不过去");
+    });
+  });
+
+  // 右侧一行小字：只报她现在实际用的模型和音色，不挂「共用/继承」这种相对话
+  const p = list.find((x) => x.id === cur) || {};
+  const bits = [];
+  if (p.host) bits.push("主窗");
+  const shortModel = String(p.model || "").replace(/[-_]q\d.*$/i, "");
+  if (p.model) bits.push("大脑 " + shortModel);
+  if (p.voice) {
+    const vn = String(p.voice).replace(/^(zh-CN|zh-TW|en-US)-/, "").replace(/Neural$/, "");
+    bits.push("嗓子 " + vn);
+  }
+  const note = $("#who-note");
+  if (note) note.textContent = bits.join(" · ") || "还没分别配过，都在用同一套";
+  const vl = $("#voice-who"), ml = $("#model-who");
+  if (vl) vl.textContent = p.name || cur;
+  if (ml) ml.textContent = p.name || cur;
+  const mw = $("#mem-who"), tw = $("#turn-who");
+  if (mw) mw.textContent = p.name || cur;
+  if (tw) tw.textContent = p.name || cur;
+}
+
+// ---------------- 能力台（本机 / 外网 / 别人的手 / 说明书）
+// 清单照 work.js 的 TOOL_META 画；次数是拿历史任务原话反推的，不另记账。
+const RISK_W = { read: "读", write: "写", danger: "危险" };
+const IO_W = { read: "只读", write: "会写盘", del: "可能删" };
+function toolRows(rows, withDel) {
+  const html = (rows || []).map((x) => {
+    const key = String(x.id || "");
+    const cid = x.cid || key.replace(/^custom:/, "");
+    const isHand = x.cat === "hand" || x.cat === "doc";
+    const use = x.count
+      ? x.count + " 次" + (x.ok || x.fail ? ' <b>' + x.ok + "</b>/<s>" + x.fail + "</s>" : "")
+      : '<u>' + (isHand ? "" : "还没用过") + "</u>";
+    const rkCls = isHand ? (x.state === "通" || x.state === "装了" ? "ok" : "off") : x.risk || "";
+    const rkTxt = isHand ? x.state || "" : RISK_W[x.risk] || "";
+    const params = x.params || {};
+    const pk = Object.keys(params);
+    // 入参那一列只放键名，* = 必填；详细说明点开看
+    const argsTxt = pk.length ? pk.map((k) => k + (params[k] && params[k].need ? "*" : "")).join(" ") : (x.args || "无");
+    const b = x.bounds || {};
+    const pmLine = pk.length
+      ? pk
+          .map((k) => '<span class="k">' + esc(k) + (params[k] && params[k].need ? "<i>*</i>" : "") + "</span>" + esc((params[k] && params[k].d) || ""))
+          .join("<br />")
+      : '<span style="color:#5f6673">这个工具不需要入参</span>';
+    const bdLine = [
+      b.where ? '<span class="k">能碰哪</span>' + esc(b.where) : "",
+      '<span class="k">动作</span>' + (IO_W[b.io] || "—") + (b.need === "all" ? "，要「全部」档" : ""),
+      b.timeout ? '<span class="k">超时</span>' + esc(String(b.timeout)) + " 秒" : "",
+      b.out ? '<span class="k">留多少</span>' + esc(b.out) : "",
+    ]
+      .filter(Boolean)
+      .join("<br />");
+    return (
+      '<div class="tr" data-tool="' + esc(key) + '" title="点一下看它的入参和边界">' +
+      '<div class="nm">' + esc(x.name || x.id) + (x.src ? "<i>" + esc(x.src) + "</i>" : "") + "</div>" +
+      '<div class="us">' + esc(x.used || "") + "</div>" +
+      '<div class="hw">' + esc(x.how || "") + "</div>" +
+      '<div class="ag">' + esc(argsTxt) + "</div>" +
+      '<div class="rk ' + esc(rkCls) + '">' + esc(rkTxt) + "</div>" +
+      '<div class="ct">' + use + "</div>" +
+      (withDel ? '<div class="x" data-del="' + esc(cid) + '" title="删掉这个自定义工具">✕</div>' : "") +
+      "</div>" +
+      '<div class="trmore" data-for="' + esc(key) + '" hidden>' +
+      "<div><b>入参</b><br />" + pmLine + "</div>" +
+      "<div><b>边界</b><br />" + bdLine + (x.cmd ? '<br /><span class="k">模板</span>' + esc(x.cmd) : "") + "</div>" +
+      "</div>"
+    );
+  });
+  return html.join("") || '<div class="hint" style="padding:8px 2px">还没有。</div>';
+}
+
+// 能力台的四类：按「手在哪」分，不按「聊天 / 干活」分——两边用的是同一批手
+const CAT_META = [
+  ["local", "本机", "手在这台电脑上：文件、进程、命令行"],
+  ["net", "外网", "要出网才有结果：翻译、天气、汇率这类"],
+  ["hand", "别人的手", "整包交出去让它自己干：客户端、ego 浏览器"],
+  ["doc", "说明书", "自己不干活，只教怎么把上面的手拼起来"],
+];
+function toolGroups(rows) {
+  const q = String(toolsQ || "").trim().toLowerCase();
+  const html = CAT_META.map(function (m) {
+    if (toolsOnly && toolsOnly !== m[0]) return "";
+    const all = (rows || []).filter(function (x) {
+      return (x.cat || "local") === m[0];
+    });
+    const list = all.filter(function (x) {
+      return toolHit(x, q);
+    });
+    if (!list.length) return "";
+    // 搜索的时候不给折叠：命中了就得看得见
+    const folded = !q && !!toolsFold[m[0]];
+    return (
+      '<div class="gsec"><div class="gh" data-cat="' + m[0] + '">' +
+      '<span class="cr">' + (folded ? "▸" : "▾") + "</span>" + m[1] +
+      '<span class="tag">' + (q ? list.length + "/" + all.length : all.length) + "</span>" +
+      '<span class="hint">' + m[2] + "</span><span class=\"sp\"></span>" +
+      '<span class="only" data-only="' + m[0] + '">' + (toolsOnly === m[0] ? "看全部" : "只看这类") + "</span></div>" +
+      '<div class="gb"' + (folded ? " hidden" : "") + ">" + toolRows(list, false) + "</div></div>"
+    );
+  });
+  return html.join("") || '<div class="hint" style="padding:10px 2px">没有对得上的能力。</div>';
+}
+
+// 折叠 / 聚焦 / 搜索：页内临时状态，切页或刷新都保留，重启回到默认
+let toolsFold = { doc: true }; // 说明书默认收起（56 条，查一次就忘）
+let toolsOnly = ""; // 只看这一类
+let toolsQ = ""; // 搜索词
+let toolsCache = null; // 上一次拉回来的数据，搜索时不再往返 IPC
+function toolHit(x, q) {
+  if (!q) return true;
+  const s = [x.name, x.id, x.how, x.args, x.used, x.src, x.state].join(" ").toLowerCase();
+  return s.indexOf(q) >= 0;
+}
+
+let toolsWired = false;
+function wireTools() {
+  if (toolsWired) return;
+  toolsWired = true;
+  // 搜索跨四组：不用先猜它在哪一类
+  const qEl = $("#tools-q");
+  if (qEl) {
+    qEl.addEventListener("input", () => {
+      toolsQ = qEl.value || "";
+      renderTools(true);
+    });
+  }
+  const probe = async (doRun) => {
+    const text = (($("#tool-text") || {}).value || "").trim();
+    const out = $("#tool-out");
+    if (!text) return toast("先说一句要干什么");
+    const r = await window.petCtl.toolPlan(text);
+    if (!r || !r.ok) {
+      if (out) out.innerHTML = '<div class="ro"><span class="bad">' + esc((r && r.error) || "解析失败") + "</span></div>";
+      return;
+    }
+    const pl = r.plan;
+    const m = r.meta;
+    let h = "";
+    if (!pl) {
+      h += '<div><span class="k">认得吗</span><b class="bad">没认出来</b> —— 不走本地工具，交给大脑当聊天或派活处理</div>';
+    } else {
+      h += '<div><span class="k">认成</span><b>' + esc((m && m.name) || pl.tool) + "</b>" +
+        '　<span style="color:#5f6673">' + esc(pl.tool) + "</span></div>";
+      const KW = { q: "关键词", target: "目标", src: "源", dst: "目标", dir: "目录", name: "名字", cmd: "命令", goal: "原话", out: "输出", path: "路径", cid: "编号" };
+      const args = Object.keys(pl).filter((k) => k !== "tool" && k !== "label" && k !== "cid" && pl[k] !== "" && pl[k] != null);
+      if (args.length) {
+        h += "<div>" + args.map((k) => '<span class="k">' + esc(KW[k] || k) + "</span>" + esc(String(pl[k]))).join("<br />") + "</div>";
+      }
+    }
+    h += '<div><span class="k">权限</span>' + (pl
+      ? (r.permOk
+        ? '<span class="ok">够</span>　当前「' + esc(r.perm) + "」" + (r.needDanger ? "，这类要「全部」" : "")
+        : '<span class="bad">不够</span>　当前「' + esc(r.perm) + "」，这类要" + (r.needDanger ? "「全部」" : "「写」以上"))
+      : '<span style="color:#5f6673">—</span>') + "</div>";
+    h += '<div><span class="k">当任务</span>' + (r.isTask ? "会被当成要干的活" : '<span style="color:#5f6673">不是干活口吻（真跑也能跑，就是不算派活）</span>') + "</div>";
+    if (out) out.innerHTML = '<div class="ro">' + h + "</div>";
+
+    if (!doRun) return;
+    if (!pl) return toast("这句没认成工具，真跑也跑不出东西");
+    if (!r.permOk) return toast("权限不够，去「任务与权限」把档位调上去");
+    if (!window.confirm("真跑这句？\n\n" + text)) return;
+    const t = await window.petCtl.toolRun(text);
+    if (!t || !t.ok) {
+      if (out) out.innerHTML += '<div class="ro" style="margin-top:8px"><span class="bad">跑挂了：' + esc((t && t.error) || "") + "</span></div>";
+      return toast("跑挂了");
+    }
+    const k = t.task || {};
+    if (out) {
+      out.innerHTML += '<div class="ro" style="margin-top:8px"><div><span class="k">结果</span><b class="' +
+        (k.state === "done" ? "ok" : "bad") + '">' + esc(k.state === "done" ? "完成" : k.state === "fail" ? "没成" : k.state || "") + "</b></div>" +
+        (k.note ? "<div>" + esc(k.note) + "</div>" : "") +
+        ((k.artifacts || []).length ? "<div>" + k.artifacts.map((p) => esc(p)).join("<br />") + "</div>" : "") + "</div>";
+    }
+    toast(k.state === "done" ? "跑完了" : "跑完了，看结果");
+    toolsCache = null;
+    renderTools();
+  };
+  const on = (id, fn) => {
+    const el = $("#" + id);
+    if (el) el.addEventListener("click", fn);
+  };
+  on("tool-plan", () => probe(false));
+  on("tool-run", () => probe(true));
+  const ti = $("#tool-text");
+  if (ti) ti.addEventListener("keydown", (e) => { if (e.key === "Enter") probe(false); });
+
+  on("ct-reset", () => {
+    ["ct-name", "ct-words", "ct-cmd", "ct-args", "ct-params", "ct-where", "ct-timeout"].forEach((id) => { const el = $("#" + id); if (el) el.value = ""; });
+    const tip = $("#ct-tip");
+    if (tip) tip.textContent = "";
+  });
+  on("ct-save", async () => {
+    const g = (id) => (($("#" + id) || {}).value || "").trim();
+    const r = await window.petCtl.toolSave({
+      name: g("ct-name"),
+      words: g("ct-words"),
+      cmd: g("ct-cmd"),
+      args: g("ct-args"),
+      // 入参一行一个「键:说明」，边界写清楚能碰哪、多久超时
+      params: g("ct-params"),
+      where: g("ct-where"),
+      timeout: g("ct-timeout"),
+    });
+    const tip = $("#ct-tip");
+    if (r && r.ok) {
+      if (tip) tip.textContent = "存下了，触发词一出现就走它";
+      ["ct-name", "ct-words", "ct-cmd", "ct-args", "ct-params", "ct-where", "ct-timeout"].forEach((id) => { const el = $("#" + id); if (el) el.value = ""; });
+      toolsCache = null;
+      renderTools();
+    } else if (tip) tip.textContent = (r && r.error) || "存不下";
+  });
+}
+// 点一处工具行：摊开/收起它的入参与边界
+function wireToolExpand(box) {
+  Array.from(box.querySelectorAll(".tr[data-tool]")).forEach((el) => {
+    el.addEventListener("click", (e) => {
+      if (e.target && e.target.closest && e.target.closest("[data-del]")) return;
+      const key = String(el.dataset.tool || "");
+      let more = null;
+      Array.from(box.querySelectorAll(".trmore")).forEach((m) => {
+        if (m.dataset.for === key) more = m;
+      });
+      if (more) more.hidden = !more.hidden;
+    });
+  });
+}
+async function renderTools(localOnly) {
+  wireTools();
+  let r = toolsCache;
+  if (!localOnly || !r) {
+    r = await window.petCtl.toolsList();
+    toolsCache = r;
+  }
+  if (!r || !r.ok) return;
+  const pm = $("#tools-perm");
+  if (pm) pm.textContent = "权限：" + (r.permText || permWord(r.perm));
+  const tools = r.tools || [];
+  const list = tools.concat(r.hands || [], r.docs || []);
+  const cnt = $("#tools-count");
+  if (cnt) cnt.textContent = list.length;
+  const box = $("#tools-table");
+  if (box) {
+    box.innerHTML = toolGroups(list);
+    wireToolExpand(box);
+    // 点组头 = 折叠/展开；点「只看这类」= 聚焦一类（相当于临时分页，但不丢全局）
+    Array.from(box.querySelectorAll(".gh")).forEach((gh) => {
+      gh.addEventListener("click", (e) => {
+        if (e.target && e.target.closest && e.target.closest("[data-only]")) return;
+        const c = gh.dataset.cat;
+        toolsFold[c] = !toolsFold[c];
+        renderTools(true);
+      });
+    });
+    Array.from(box.querySelectorAll("[data-only]")).forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toolsOnly = toolsOnly === el.dataset.only ? "" : el.dataset.only;
+        renderTools(true);
+      });
+    });
+  }
+  const cbox = $("#ct-list");
+  if (cbox) {
+    const mine = tools.filter((x) => !x.builtin);
+    cbox.innerHTML = mine.length ? toolRows(mine, true) : '<div class="hint" style="padding:8px 2px">还没有自建工具。</div>';
+    wireToolExpand(cbox);
+    $$("#ct-list [data-del]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (!window.confirm("删掉这个自建工具？只是从清单里摘掉，命令本身不执行。")) return;
+        const d = await window.petCtl.toolDel(b.dataset.del);
+        toast(d && d.ok ? "删了" : "删不掉");
+        toolsCache = null;
+        renderTools();
+      })
+    );
+  }
+}
+
+// ---------------- 任务频道（监工）
+// 一件活一个频道：左边挑，右边看这条路走到哪一步、下一步要干什么，顺手能叫停/插话。
+let chanCur = "";
+function hhmmss(ts) {
+  const d = new Date(ts || Date.now());
+  const p = (n) => String(n).padStart(2, "0");
+  return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+function chanBody(t) {
+  const arts = (t.artifacts || []).map((p) => String(p).split(/[\\/]/).pop()).join("、");
+  const done = t.state === "done" || t.state === "fail";
+  const live = t.state === "running" || t.state === "queued";
+  const steps = (t.steps || [])
+    .map(
+      (s) =>
+        '<div class="stp"><span class="t">' + hhmmss(s.at) + "</span>" +
+        '<span class="k" data-k="' + esc(s.kind) + '">' + esc(s.kind) + "</span>" +
+        '<span class="x">' + esc(s.text) + "</span></div>"
+    )
+    .join("");
+  return (
+    '<div class="chh">' + statePill(t.stateLabel) +
+    '<span class="tag">' + esc(t.id) + "</span>" +
+    (t.route ? '<span class="tag">' + esc(ROUTE_LBL[t.route] || t.route) + "</span>" : "") +
+    '<span class="hint" style="margin:0">' + esc(t.ownerName || t.owner) + " · " + fmtTime(t.at) +
+    (t.ended ? " → " + fmtTime(t.ended) : "") + "</span></div>" +
+    '<div class="goal">' + esc(t.goal) + "</div>" +
+    '<div class="hint" style="margin:6px 0 0;line-height:1.75">' + esc(t.note || "") +
+    (arts ? "<br />产物：" + esc(arts) : "") + "</div>" +
+    '<div class="steps">' + (steps || '<div class="hint">这件活还没留下流水。</div>') + "</div>" +
+    '<div class="act">' +
+    '<input type="text" id="chan-say" placeholder="插一句：范围缩到 E:\\xxx / 别动原件 / 换个做法…"' + (done ? " disabled" : "") + ">" +
+    '<button class="btn ghost" id="chan-nudge"' + (done ? " disabled" : "") + ">插一句</button>" +
+    (live ? '<button class="btn" id="chan-cancel">叫停</button>' : "") +
+    // 一块屏，谁动手得说清楚：她干 / 你干 / 挪到 ego 里你俩同屏
+    (live || t.route === "ego"
+      ? t.hold
+        ? '<button class="btn" id="chan-release">' + (t.route === "ego" ? "交回给她（回现场）" : "交回给她") + "</button>"
+        : '<button class="btn ghost" id="chan-hold">我接手</button>'
+      : "") +
+    '<button class="btn ghost" id="chan-ego">' + (t.ego ? "再叫一次" : "交给 ego") + "</button>" +
+    (t.ego ? '<button class="btn ghost" id="chan-egolog">看 ego 那边</button>' : "") +
+    (t.client ? '<button class="btn ghost" id="chan-client">去客户端</button>' : "") +
+    "</div>" +
+    ((t.inbox || []).length
+      ? '<div class="hint" style="margin-top:8px">你插过：' + t.inbox.map((i) => esc(i.text)).join("；") + "</div>"
+      : "") +
+    (t.hold ? '<div class="hint" style="margin-top:6px">这会儿你在接手，她停手等你；点「交回给她」她才接着动。</div>' : "") +
+    (t.ego
+      ? '<div class="hint" style="margin-top:6px">已经在 ego 里（第 ' + t.egoRound + " 轮）：你在那个窗口里点，她不动；弄完点「" +
+        (t.hold ? "交回给她（回现场）" : "我接手 → 交回给她") +
+        "」，她回现场看你弄到哪儿了。</div>"
+      : "")
+  );
+}
+function renderChan(tasks) {
+  const list = $("#chan-list"), body = $("#chan-body");
+  if (!list || !body) return;
+  if (!tasks.length) {
+    list.innerHTML = "";
+    body.innerHTML = '<div class="hint" style="padding:16px 4px">还没有任务。跟她说一句「帮我把 E 盘某个文件改名」试试。</div>';
+    chanCur = "";
+    return;
+  }
+  if (!chanCur || !tasks.some((x) => x.id === chanCur)) {
+    const live =
+      tasks.find((x) => x.state === "running") ||
+      tasks.find((x) => x.state === "wait") ||
+      tasks.find((x) => x.state === "queued") ||
+      tasks[0];
+    chanCur = live.id;
+  }
+  // 2 秒重绘一次：先把正在打的字和光标保住，别把用户写到一半的话刷没了
+  const oldSay = $("#chan-say");
+  const keepVal = oldSay ? oldSay.value : "";
+  const keepFocus = document.activeElement && document.activeElement.id === "chan-say";
+  list.innerHTML = tasks
+    .map(
+      (t) =>
+        '<button class="ch' + (t.id === chanCur ? " on" : "") + '" data-ch="' + esc(t.id) + '">' +
+        '<div class="l1"><span class="dot" data-s="' + esc(t.state) + '"></span>' +
+        esc(t.ownerName || t.owner) + " · " + esc(ROUTE_LBL[t.route] || "—") + "</div>" +
+        '<div class="l2">' + esc(t.goal) + "</div>" +
+        '<div class="l2">' + esc(t.stateLabel || t.state) + " · " + fmtTime(t.at) + " · " + esc(t.id) + "</div>" +
+        "</button>"
+    )
+    .join("");
+  const t = tasks.find((x) => x.id === chanCur);
+  body.innerHTML = chanBody(t);
+  const sg = $("#chan-say");
+  if (sg && keepVal) {
+    sg.value = keepVal;
+    if (keepFocus) sg.focus();
+  }
+  $$("#chan-list [data-ch]").forEach((b) =>
+    b.addEventListener("click", () => {
+      chanCur = b.dataset.ch;
+      renderChan(tasks);
+    })
+  );
+  const nb = $("#chan-nudge");
+  if (nb && sg) {
+    const send = async () => {
+      const txt = String(sg.value || "").trim();
+      if (!txt) return toast("先说一句要改什么");
+      const r = await window.petCtl.taskNudge(t.id, txt);
+      toast(r && r.ok ? "记下了，下次接手会带上这句" : (r && r.error) || "没记上");
+      if (r && r.ok) {
+        sg.value = "";
+        refresh();
+      }
+    };
+    nb.addEventListener("click", send);
+    sg.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") send();
+    });
+  }
+  const cb = $("#chan-cancel");
+  if (cb)
+    cb.addEventListener("click", async () => {
+      if (!window.confirm("叫停这件活？正在跑的那一小步会做完才停。")) return;
+      const r = await window.petCtl.taskCancel(t.id);
+      toast(r && r.ok ? "叫停了" : (r && r.error) || "停不下来");
+      refresh();
+    });
+  const gb = $("#chan-client");
+  if (gb)
+    gb.addEventListener("click", async () => {
+      await window.petCtl.openClient(t.client);
+      toast("在开 " + t.client);
+    });
+  const hb = $("#chan-hold");
+  if (hb)
+    hb.addEventListener("click", async () => {
+      const r = await window.petCtl.taskHold(t.id);
+      toast(r && r.ok ? "你接手了，她停手" : (r && r.error) || "接不过来");
+      refresh();
+    });
+  const rb = $("#chan-release");
+  if (rb)
+    rb.addEventListener("click", async () => {
+      const r = await window.petCtl.taskRelease(t.id);
+      // ego 那条活：交回 = 她回到现场再抓一眼（你刚才在页面上的操作她这才看见）
+      if (t.route === "ego") {
+        const g = await window.petCtl.taskEgoAgain(t.id);
+        toast(g && g.ok ? "交回去了（第 " + g.round + " 轮），她回现场看你了" : (g && g.error) || "回不到现场");
+      } else {
+        toast(r && r.ok ? "交回去了，她接着干" : (r && r.error) || "交不回去");
+      }
+      refresh();
+    });
+  const eb = $("#chan-ego");
+  if (eb)
+    eb.addEventListener("click", async () => {
+      eb.disabled = true;
+      const r = t.ego ? await window.petCtl.taskEgoAgain(t.id) : await window.petCtl.taskEgo(t.id);
+      eb.disabled = false;
+      toast(
+        r && r.ok
+          ? t.ego
+            ? "回现场了（第 " + r.round + " 轮），你在页面上动到哪儿她都看得到"
+            : "在 ego 里开好了（" + String((r.name || "").slice(0, 20)) + "）"
+          : (r && r.error) || "ego 起不来"
+      );
+      refresh();
+    });
+  // ego 那边跑到哪：把它的输出尾巴摊在这，不用切窗口
+  const el = $("#chan-egolog");
+  if (el)
+    el.addEventListener("click", async () => {
+      const r = await window.petCtl.taskEgoLog(t.id);
+      const old = $("#chan-egotxt");
+      if (old) old.remove();
+      const box = document.createElement("pre");
+      box.id = "chan-egotxt";
+      box.style.cssText =
+        "white-space:pre-wrap;word-break:break-all;max-height:260px;overflow:auto;margin:8px 0 0;padding:10px 12px;border-radius:8px;background:rgba(127,127,127,.09);font-size:12px;line-height:1.6";
+      box.textContent = r && r.ok ? r.text || "（ego 还没吐东西）" : (r && r.error) || "读不到";
+      const act = document.querySelector("#chan-body .act");
+      if (act) act.after(box);
+      else document.querySelector("#chan-body").appendChild(box);
+    });
+}
+// 任务卡点进来落在这：切到任务页并选中那件活
+window.__goTask = function (id) {
+  chanCur = String(id || "");
+  goPage("work");
+  setTimeout(refresh, 120);
+};
+
+function renderWork(st) {
+  const box = $("#perm-row");
+  if (!box) return;
+  const w = (st && st.work) || {};
+  const perms = [
+    ["read", "读 · 只查不改", "≙ 豆包「始终询问」"],
+    ["write", "写 · 可改，删/覆盖单独确认", "≙「按需确认」"],
+    ["all", "全部 · 可删可批量可跑脚本", "≙「全部允许」"],
+  ];
+  box.innerHTML = perms
+    .map(([k, t, s]) => '<button class="btn' + (w.permLevel === k ? "" : " ghost") + '" data-perm="' + k + '" title="' + esc(s) + '">' + esc(t) + "</button>")
+    .join("");
+  $$("#perm-row [data-perm]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const r = await window.petCtl.workSet({ permLevel: b.dataset.perm });
+      toast(r && r.ok ? "权限切成「" + permWord(b.dataset.perm) + "」" : "改不动：" + ((r && r.error) || ""));
+      refresh();
+    })
+  );
+  const note = $("#perm-note");
+  if (note) {
+    note.innerHTML =
+      "硬红线不随档位变：<b>C 盘只读</b> · 系统/程序目录不写 · 删除先进 <b>_backup</b>（能捡回来）· 密钥文件不读 · 高危命令（format/diskpart/reg delete…）直接进黑名单。<br />现在的手脚：<b>" +
+      esc(w.permText || permWord(w.permLevel)) +
+      "</b>" +
+      (w.lock ? " · 工作锁被 <b>" + esc(w.lock.name || w.lock.owner) + "</b> 拿着" : " · 工作锁空闲");
+  }
+
+  // 备份策略：删了要不要留底，按重要性自动判断还是一律/一律不留
+  const br = $("#backup-row");
+  if (br) {
+    const bm = w.backupMode || "smart";
+    const items = [["always", "一律留底"], ["smart", "重要的才留底"], ["never", "删了就删"]];
+    br.innerHTML = items
+      .map(([k, t]) => '<button class="btn' + (bm === k ? "" : " ghost") + '" data-bk="' + k + '">' + t + "</button>")
+      .join("");
+    $$("#backup-row [data-bk]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const r = await window.petCtl.setPref("backupMode", b.dataset.bk);
+        toast(r && r.ok ? "备份策略：" + b.textContent : "改不动：" + ((r && r.error) || ""));
+        refresh();
+      })
+    );
+  }
+  const bn = $("#backup-note");
+  if (bn) {
+    bn.textContent = "重要 = 整个目录 / 2MB 以上 / 文档与代码类；这类删之前会问你要不要留底。不重要的直接删，不问也不留。";
+  }
+
+  // 模型接工具：开关 + 跳数 + 超时；下面一行是「拿一句真话试试它会选哪个」
+  const brw = $("#brain-row");
+  if (brw) {
+    brw.innerHTML =
+      '<button class="btn' + (w.toolBrain ? "" : " ghost") + '" data-brain="on">模型接工具：' + (w.toolBrain ? "开" : "关") + "</button>" +
+      '<button class="btn' + (w.engineerFree ? "" : " ghost") + '" data-eng="on">工程模式：' + (w.engineerFree ? "开" : "关") + "</button>" +
+      '<button class="btn ghost" data-hop="-1">跳数 −</button>' +
+      '<button class="btn ghost" data-hop="1">跳数 +</button>' +
+      '<button class="btn ghost" data-to="-10">超时 −</button>' +
+      '<button class="btn ghost" data-to="10">超时 +</button>';
+    $$("#brain-row [data-brain]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const r = await window.petCtl.workSet({ toolBrain: !w.toolBrain });
+        toast(r && r.ok ? (w.toolBrain ? "模型接工具：关（只走规则）" : "模型接工具：开") : "改不动：" + ((r && r.error) || ""));
+        refresh();
+      })
+    );
+    $$("#brain-row [data-eng]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const r = await window.petCtl.workSet({ engineerFree: !w.engineerFree });
+        toast(r && r.ok ? (w.engineerFree ? "工程模式：关（每条命令都要你点）" : "工程模式：开（白名单内的自检命令不再逐条问）") : "改不动：" + ((r && r.error) || ""));
+        refresh();
+      })
+    );
+    $$("#brain-row [data-hop]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const r = await window.petCtl.workSet({ toolHops: w.toolHops + Number(b.dataset.hop) });
+        if (r && r.ok) refresh();
+        else toast("改不动：" + ((r && r.error) || ""));
+      })
+    );
+    $$("#brain-row [data-to]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const r = await window.petCtl.workSet({ toolTimeout: w.toolTimeout + Number(b.dataset.to) });
+        if (r && r.ok) refresh();
+        else toast("改不动：" + ((r && r.error) || ""));
+      })
+    );
+  }
+  const bn2 = $("#brain-note");
+  if (bn2) {
+    bn2.textContent = "先规则、后模型：规则认得的不打扰模型；模型没接就出任务包。一轮最多 " + w.toolHops + " 跳（云端 " + (w.toolHopsApi || 8) + " 跳），单次等 " + w.toolTimeout + " 秒，连挂三次歇 60 秒。";
+    if (window.petCtl && window.petCtl.brainState) {
+      window.petCtl.brainState().then((r) => {
+        const b = (r && r.brain) || null;
+        if (!b || !bn2) return;
+        bn2.textContent =
+          "大脑：" + (b.provider === "ollama" ? "本机 Ollama" : "云端 API") + " · " + (b.model || "还没选模型") +
+          "｜先规则后模型，模型没接就出任务包。" + w.toolHops + " 跳（云端 " + (w.toolHopsApi || 8) + " 跳） / " + w.toolTimeout + " 秒，连挂三次歇 60 秒。" +
+          (b.until && b.until > Date.now() ? "（刚挂过，歇到 " + new Date(b.until).toLocaleTimeString() + "）" : "");
+      }).catch(() => {});
+    }
+  }
+  const bTry = $("#brain-try");
+  if (bTry) bTry.onclick = async () => {
+    const q = ($("#brain-q") || {}).value || "";
+    const out = $("#brain-out");
+    if (!q.trim()) return toast("先写一句要干什么");
+    if (out) out.textContent = "问模型中…（本机 7B 大概要几秒到十几秒）";
+    const r = await window.petCtl.brainTry(q);
+    if (!out) return;
+    if (!r || !r.ok) {
+      out.textContent = "没问成：" + ((r && ((r.decision && r.decision.why) || r.error)) || "未知原因");
+      return;
+    }
+    const d = r.decision || {};
+    const calls = (d.calls || []).map((c) => c.name + "(" + JSON.stringify(c.args || {}) + ")").join("  ");
+    out.textContent =
+      "模型：" + (d.provider === "ollama" ? "本机 Ollama" : "云端 API") + " · " + (d.model || "?") + "\n" +
+      (calls ? "它想调：" + calls : "它没选工具（说明它认为本地办不了）") + "\n" +
+      (r.plan ? "翻成内部动作：" + r.plan.tool + " · " + (r.plan.label || "") : "（没翻成可执行的动作用，等于不会跑）") +
+      (d.content ? "\n它顺口说：" + String(d.content).slice(0, 160) : "");
+  };
+  const bRun = $("#brain-run");
+  if (bRun) bRun.onclick = async () => {
+    const q = ($("#brain-q") || {}).value || "";
+    const out = $("#brain-out");
+    if (!q.trim()) return toast("先写一句要干什么");
+    if (out) out.textContent = "真跑一轮中…（会真的动本地工具，注意权限档）";
+    const r = await window.petCtl.brainRun(q);
+    if (!out) return;
+    if (!r || !r.ok) {
+      out.textContent = "没跑成：" + ((r && ((r.result && r.result.why) || r.error)) || "未知原因");
+      return;
+    }
+    const res = r.result || {};
+    const rows = (res.acted || []).map((a) => "· " + a.tool + " → " + a.state + "：" + (a.note || ""));
+    out.textContent =
+      "它回了：" + (res.reply || "（没说话）") + "\n" +
+      (rows.length ? "真动了几下手：\n" + rows.join("\n") : "它一次都没动手（这活本地干不了）") +
+      "\n用到第 " + (res.hop || 1) + " 跳" + (res.capped ? "（跳数用光了）" : "");
+    refresh();
+  };
+
+  const sr = $("#start-row");
+  if (sr) {
+    sr.innerHTML =
+      '<button class="btn' + (w.startChatBar ? "" : " ghost") + '" data-start="startChatBar">启动时输入框：' + (w.startChatBar ? "展开" : "收起") + "</button>" +
+      '<button class="btn' + (w.startVoice ? "" : " ghost") + '" data-start="startVoice">启动时麦克风：' + (w.startVoice ? "开" : "关") + "</button>";
+    $$("#start-row [data-start]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const key = b.dataset.start;
+        const next = !(key === "startChatBar" ? w.startChatBar : w.startVoice);
+        const r = await window.petCtl.workSet({ [key]: next });
+        toast(r && r.ok ? "已保存，下次启动生效" : "改不动：" + ((r && r.error) || ""));
+        refresh();
+      })
+    );
+  }
+
+  // 自动发送：交给本机客户端之后，最后那一下替不替你按
+  const asRow = $("#autosend-row");
+  if (asRow) {
+    const cfg0 = (S && S.cfg) || {};
+    const cur = cfg0.autoSend === "paste" || cfg0.autoSend === "send" ? cfg0.autoSend : "off";
+    const items = [["off", "关（只复制）"], ["paste", "只填入"], ["send", "填入并发送"]];
+    asRow.innerHTML = items
+      .map(([k, t]) => '<button class="btn' + (cur === k ? "" : " ghost") + '" data-as="' + k + '">' + t + "</button>")
+      .join("");
+    $$("#autosend-row [data-as]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const r = await window.petCtl.setPref("autoSend", b.dataset.as);
+        toast(r && r.ok ? "自动发送 · " + b.textContent : "改不动：" + ((r && r.error) || ""));
+        refresh();
+      })
+    );
+  }
+
+  // 派活表：每类活默认派给谁
+  const dt = $("#delegate-table");
+  if (dt) {
+    const agents = ((st && st.personas) || []).map((p) => ({ id: p.id, name: p.name }));
+    const kinds = w.kinds || [];
+    dt.innerHTML = kinds
+      .map((k) => {
+        const opts = agents
+          .map((a) => '<option value="' + a.id + '"' + (k.cur === a.id ? " selected" : "") + ">" + esc(a.name) + "</option>")
+          .join("");
+        return (
+          '<div class="inline" style="gap:10px;margin-bottom:8px;flex-wrap:nowrap">' +
+          '<span class="hint" style="margin:0;width:210px;flex:0 0 auto">' + esc(k.label) + "</span>" +
+          '<select data-kind="' + k.key + '" style="flex:1 1 auto">' + opts + "</select></div>"
+        );
+      })
+      .join("");
+  }
+  const wsEl = $("#work-toggles");
+  if (wsEl) {
+    wsEl.innerHTML =
+      '<button class="btn' + (w.autoDelegate === "auto" ? "" : " ghost") + '" data-wt="autoDelegate">' +
+      (w.autoDelegate === "auto" ? "干不了就自动转" : "干不了先问一句") +
+      "</button>" +
+      '<button class="btn' + (w.allowChain ? "" : " ghost") + '" data-wt="allowChain">' +
+      (w.allowChain ? "允许二级接力（被派的人还能再转）" : "最多一级（被派的人不再转）") +
+      "</button>" +
+      '<button class="btn' + (w.workLock !== false ? "" : " ghost") + '" data-wt="workLock">' +
+      (w.workLock !== false ? "工作锁：开（同时只一个人动文件）" : "工作锁：关") +
+      "</button>" +
+      '<button class="btn' + (w.taskCard !== false ? "" : " ghost") + '" data-wt="taskCard">' +
+      (w.taskCard !== false ? "任务小卡：挂在角色旁" : "任务小卡：不显示") +
+      "</button>";
+    $$("#work-toggles [data-wt]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        const key = b.dataset.wt;
+        const cur = key === "autoDelegate" ? w.autoDelegate : !!w[key];
+        const next = key === "autoDelegate" ? (cur === "auto" ? "ask" : "auto") : !cur;
+        const r = await window.petCtl.workSet({ [key]: next });
+        toast(r && r.ok ? "已保存" : "改不动：" + ((r && r.error) || ""));
+        refresh();
+      })
+    );
+  }
+
+  // 本机客户端路径
+  const at = $("#apps-table");
+  if (at) {
+    const apps = (st && st.apps) || {};
+    const list = (st && st.workspaces) || [];
+    const cl = (st && st.clients) || [];
+    const byId = {};
+    cl.forEach((x) => (byId[x.id] = x));
+    const KIND_TXT = { app: "桌面版", lnk: "桌面版（快捷方式）" };
+    at.innerHTML = list.length
+      ? list
+          .map((x) => {
+            const c = byId[x.id] || null;
+            const p = (c && c.path) || apps[x.id] || "";
+            const has = c ? c.has : !!apps[x.id];
+            const kindTxt = has ? KIND_TXT[(c && c.kind) || ""] || "桌面版" : "没扫到 → 走网页版";
+            return (
+              '<div class="inline" style="gap:10px;margin-bottom:9px;align-items:flex-start;flex-wrap:wrap">' +
+              '<span class="hint" style="margin:0;width:110px;flex:0 0 auto">' + esc(x.label) + "</span>" +
+              '<span class="hint" style="margin:0;flex:1 1 260px;word-break:break-all;' + (has ? "" : "color:#7a8193") + '">' +
+              esc(p || "没扫到") +
+              '<br /><span style="color:' + (has ? "#3f8f5b" : "#7a8193") + '">' + esc(kindTxt) + "</span></span>" +
+              '<button class="btn ghost" data-client="' + esc(x.id) + '" style="flex:0 0 auto">打开看看</button>' +
+              "</div>"
+            );
+          })
+          .join("")
+      : '<div class="hint">读不到客户端表</div>';
+    $$("#apps-table [data-client]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        await window.petCtl.openClient(b.dataset.client);
+        toast("已经在开 " + b.dataset.client);
+      })
+    );
+  }
+
+  // 任务频道
+  const tc = $("#task-count");
+  const tasks = (w.tasks || []).slice(0, 20);
+  if (tc) tc.textContent = String(tasks.length);
+  renderChan(tasks);
+
+  $("#delegate-save").onclick = async () => {
+    const patch = {};
+    $$("#delegate-table select[data-kind]").forEach((s) => (patch[s.dataset.kind] = s.value));
+    const r = await window.petCtl.workSet({ delegate: patch });
+    const tip = $("#delegate-tip");
+    if (r && r.ok) {
+      if (tip) tip.textContent = "已保存：" + new Date().toLocaleTimeString();
+      toast("派活表已保存");
+    } else toast("没存上：" + ((r && r.error) || ""));
+    refresh();
+  };
+  $("#apps-scan").onclick = async () => {
+    const tip = $("#apps-tip");
+    if (tip) tip.textContent = "正在翻开始菜单/PATH/Program Files…";
+    const r = await window.petCtl.appsScan();
+    const ok = r && r.ok ? Object.keys(r.found || {}).filter((k) => r.found[k]).length : 0;
+    if (tip) tip.textContent = r && r.ok ? "扫到 " + ok + " 个本机客户端，路径已记下" : "扫描失败：" + ((r && r.error) || "");
+    toast(r && r.ok ? "扫到 " + ok + " 个本机客户端" : "扫描失败");
+    refresh();
+  };
+  // 手动指定：弹系统对话框挑 exe/lnk，选完写进 settings.apps
+  const ap = $("#apps-pick");
+  if (ap)
+    ap.onclick = async () => {
+      const tip = $("#apps-tip");
+      if (tip) tip.textContent = "等你挑一个程序…";
+      const r = await window.petCtl.appsPick();
+      if (r && r.ok) {
+        if (tip) tip.textContent = "已记住：" + (r.path || "");
+        toast("路径已记下，再点「打开看看」就能唤起");
+      } else if (r && r.canceled) {
+        if (tip) tip.textContent = "";
+      } else {
+        if (tip) tip.textContent = "没记上：" + ((r && r.error) || "");
+        toast("没记上：" + ((r && r.error) || ""));
+      }
+      refresh();
+    };
+  // 顺带换脸（原来在菜单「工作台」组的那条开关）
+  const af = $("#apps-follow");
+  if (af)
+    af.onclick = async () => {
+      const c = (S && S.cfg) || {};
+      const next = !c.followAvatar;
+      await window.petCtl.setPref("followAvatar", next);
+      toast(next ? "开客户端时顺带换脸：开" : "顺带换脸：关");
+      refresh();
+    };
+  $("#task-clear").onclick = async () => {
+    const r = await window.petCtl.tasksClear();
+    toast(r && r.ok ? "任务记录已清空" : "清不掉：" + ((r && r.error) || ""));
+    refresh();
+  };
+}
+
+function applyState(st) {
+  S = st;
+  renderPills();
+  renderWho(st);
+  renderAff(st.affinity);
+  renderLvLine(st.affinity);
+  renderTank(st);
+  renderAll(st);
+  renderDash(st);
+  renderFacts();
+  renderTurns();
+  renderLadder(st.affinity);
+  renderAffPage(st.affinity);
+  renderModel();
+  renderRoute();
+  renderBubble();
+  renderVoice();
+  renderLook();
+  renderRoster();
+  renderTroupe();
+  renderWork(st);
+  // 「顺带换脸」按钮的文字跟着设置走（这条原来在右键菜单里，现在这张卡上要有状态）
+  const afb = $("#apps-follow");
+  if (afb) {
+    const on = !!((st && st.cfg && st.cfg.followAvatar) || false);
+    afb.textContent = "顺带换脸：" + (on ? "开" : "关");
+    afb.classList.toggle("on", on);
+  }
+  renderAbout();
+  applyView();
+}
+
+async function refresh() {
+  try {
+    const st = await window.petCtl.state();
+    applyState(st);
+  } catch (e) {
+    toast("读状态失败：" + (e && e.message));
+  }
+}
+
+// ---------------- 交互
+// 绑定一律走这里：控件哪天被删了，也只是这一处不生效，不会把整页脚本带崩
+const on3 = (sel, ev, fn) => {
+  const el = document.querySelector(sel);
+  if (el) el.addEventListener(ev, fn);
+  return el;
+};
+on3("#btn-refresh", "click", refresh);
+// 3D 模型目录：一键打开，省得去记路径
+on3("#vrm-open", "click", async () => {
+  try {
+    const r = await window.petCtl.pathOpen("vrm");
+    if (!r || !r.ok) toast("打不开：" + ((r && r.error) || "未知原因"));
+  } catch (e) {
+    toast("打不开：" + e.message);
+  }
+});
+
+// 形象：加一位 / 挑图 / 移出（都在「形象与动作」页）
+on3("#girl-add-toggle", "click", () => {
+  const f = $("#girl-add-form");
+  openGirlAdd(f.style.display === "none");
+});
+on3("#ga-cancel", "click", () => resetGirlAdd());
+on3("#ga-pick", "click", async () => {
+  const r = await window.petCtl.girlPickImage();
+  if (!r || !r.ok) return;
+  girlImg = r.path;
+  $("#ga-file").textContent = "已挑好：" + String(r.path).split(/[\\/]/).pop();
+});
+on3("#ga-ok", "click", async () => {
+  const name = $("#ga-name").value.trim();
+  if (!name) return toast("先给她起个名字");
+  const r = await window.petCtl.girlAdd({ name, image: girlImg });
+  if (!r || !r.ok) return toast("没加上：" + ((r && r.error) || ""));
+  toast(r.note || "加好了");
+  resetGirlAdd();
+  await window.petCtl.whoPick(r.id);
+  refresh();
+});
+
+on3("#fact-add", "click", async () => {
+  const t = $("#fact-text").value.trim();
+  if (!t) return toast("写点什么再记");
+  const scope = $("#fact-scope").value;
+  await window.petCtl.addFact(t, $("#fact-tag").value, scope);
+  $("#fact-text").value = "";
+  toast(scope === "shared" ? "记成共用的了" : "记下了，只归她");
+  refresh();
+});
+on3("#fact-text", "keydown", (e) => {
+  if (e.key === "Enter") $("#fact-add").click();
+});
+
+$$("[data-bump]").forEach((b) => {
+  b.addEventListener("click", async () => {
+    await window.petCtl.act("bump:" + b.dataset.bump);
+    refresh();
+  });
+});
+
+// 清空对话记录：第一次点只是「举起手」，4 秒内再点一下才真清 —— 手滑不至于把聊天记录抹了
+let clearArmed = 0;
+on3("#turns-clear", "click", async () => {
+  const btn = $("#turns-clear");
+  if (!clearArmed) {
+    clearArmed = 1;
+    btn.textContent = "再点一次，真清空";
+    btn.classList.add("primary");
+    setTimeout(() => {
+      if (clearArmed === 1) {
+        clearArmed = 0;
+        btn.textContent = "清空对话记录";
+        btn.classList.remove("primary");
+      }
+    }, 4000);
+    return;
+  }
+  clearArmed = 0;
+  btn.textContent = "清空对话记录";
+  btn.classList.remove("primary");
+  await window.petCtl.clearTurns();
+  toast("对话记录清空了");
+  refresh();
+});
+
+// 形象来源：立绘 / 3D，切了立刻生效（主进程会推给所有桌宠窗口）
+[["#fig-sprite", "sprite", "立绘"], ["#fig-vrm", "vrm", "3D"]].forEach(([sel, val, name]) => {
+  const b = $(sel);
+  if (!b) return;
+  b.addEventListener("click", async () => {
+    const r = await window.petCtl.setPref("figureSource", val);
+    if (r && r.ok) toast("形象换成" + name + (r.pushed ? "，已推给 " + r.pushed + " 个窗口" : "，下次开窗生效"));
+    else toast("没换成：" + ((r && r.error) || "未知原因"));
+    refresh();
+  });
+});
+
+// 气泡停留 / 三个显隐开关
+on3("#b-sec", "change", async () => {
+  await window.petCtl.setPref("bubbleSec", Number($("#b-sec").value));
+  toast(Number($("#b-sec").value) > 0 ? "气泡停 " + $("#b-sec").value + " 秒" : "气泡一直显示");
+  refresh();
+});
+[["#b-status", "statusBubble", "状态气泡"], ["#b-say", "sayBubble", "对话字幕"], ["#b-mictag", "micTag", "「在听」小标"], ["#b-aff", "affinityBadge", "亲密度徽章"]].forEach(
+  ([sel, key, name]) => {
+    const b = $(sel);
+    if (!b) return;
+    b.addEventListener("click", async () => {
+      const c = (S && S.cfg) || {};
+      const next = !(c[key] !== false); // 这四个都是「不写就是开」
+      await window.petCtl.setPref(key, next);
+      toast(name + (next ? " 开" : " 关"));
+      refresh();
+    });
+  }
+);
+
+// ---------------- 调参
+// 表单不写死：参数表由主进程给（main.js 的 TUNE_DEFS），这儿只负责画和存。
+// 想加一个可调项，改 TUNE_DEFS 一处就够，控制台自动多一行。
+// 分组折叠状态（gid → true 表示展开）；不记就是「前两组展开」
+const tuneFold = {};
+async function renderTune() {
+  const box = $("#tune-list");
+  if (!box) return;
+  const r = await window.petCtl.tuneList();
+  if (!r || !r.ok) {
+    box.innerHTML = '<div class="hint">读不到参数表：' + esc((r && r.error) || "未知原因") + "</div>";
+    return;
+  }
+  const byG = {};
+  for (const d of r.defs) {
+    const g = d.g || "other";
+    (byG[g] = byG[g] || []).push(d);
+  }
+  const rowHtml = (d) => {
+    const cur = d.cur;
+    const changed = Math.abs(Number(cur) - Number(d.def)) > 1e-9;
+    return (
+      '<div class="tune-row">' +
+      '<div class="tr-top">' +
+      '<span class="tr-name">' + esc(d.label) +
+      (changed ? '<span class="pill" style="margin-left:6px;font-size:9.5px;padding:0 5px">已改</span>' : "") +
+      "</span>" +
+      '<span class="tr-ctl"><input type="number" data-tune="' + d.key + '" value="' + cur +
+      '" min="' + d.min + '" max="' + d.max + '" step="' + d.step + '" /><span class="tr-unit">' + esc(d.unit) + "</span></span>" +
+      '<span class="tr-rng">' + d.min + " ~ " + d.max + " · 默认 " + d.def + "</span>" +
+      "</div>" +
+      '<div class="tr-ds">' + esc(d.hint) + "</div>" +
+      "</div>"
+    );
+  };
+  const groups = r.groups || [["other", ""]];
+  let html = "";
+  let gi = 0;
+  for (const [gid, gname] of groups) {
+    const list = byG[gid];
+    if (!list || !list.length) continue;
+    // 默认只展开前两组，其余折起来，一屏能看全；点标题随时开合
+    const open = tuneFold[gid] !== undefined ? tuneFold[gid] : gi < 2;
+    gi++;
+    let head =
+      '<div class="tr-group' + (open ? "" : " fold") + '" data-tg="' + esc(gid) + '">' +
+      '<i class="cx">▾</i>' + esc(gname) + "</div>";
+    if (gid === "brain") {
+      const b = r.brain || {};
+      head +=
+        '<div class="hint" style="margin:0 0 4px;font-size:11px">' +
+        (b.ok
+          ? "当前真正在跑：" + esc(b.provider || "?") + " / " + esc(b.model || "?") + "；下面显示的是后端实时值，改完立刻推过去，不用重启后端。"
+          : "后端这会儿没连上，下面显示的是本地存的值；等后端起来打开这页会自动同步一次。") +
+        "</div>";
+    }
+    html +=
+      '<div class="tgroup" data-g="' + esc(gid) + '">' + head +
+      '<div class="tg-body"' + (open ? "" : ' style="display:none"') + ">" +
+      list.map(rowHtml).join("") + "</div></div>";
+  }
+  box.innerHTML = html || '<div class="hint">表是空的</div>';
+  $$("#tune-list .tr-group").forEach((h) =>
+    h.addEventListener("click", () => {
+      const body = h.parentElement.querySelector(".tg-body");
+      if (!body) return;
+      const open = body.style.display === "none";
+      body.style.display = open ? "" : "none";
+      h.classList.toggle("fold", !open);
+      tuneFold[h.dataset.tg] = open;
+    })
+  );
+}
+
+async function saveTune() {
+  const inputs = $$("[data-tune]");
+  const bad = [];
+  const notes = [];
+  for (const el of inputs) {
+    const key = el.dataset.tune;
+    const val = Number(el.value);
+    if (!Number.isFinite(val)) {
+      bad.push(key + " 不是数字");
+      continue;
+    }
+    const r = await window.petCtl.setPref("tune:" + key, val);
+    if (!r || !r.ok) bad.push((r && r.error) || key);
+    else if (r.note) notes.push(r.note);
+  }
+  if (bad.length) toast("有几项没存上：" + bad.slice(0, 2).join("；"));
+  else toast(notes.length ? "已保存，但后端没接上（见提示）" : "参数已生效");
+  $("#tune-tip").textContent = bad.length
+    ? "有 " + bad.length + " 项被拒"
+    : notes.length
+    ? notes[0]
+    : "全部已生效";
+  renderTune();
+}
+
+if ($("#tune-save")) on3("#tune-save", "click", saveTune);
+if ($("#tune-reset"))
+  on3("#tune-reset", "click", async () => {
+    await window.petCtl.tuneReset();
+    toast("都回默认值了");
+    $("#tune-tip").textContent = "已恢复默认";
+    renderTune();
+  });
+
+on3("#m-provider", "change", () => {
+  // 还没保存，先按下拉里选的路线预览：换成云端就把人设块收起来
+  applySysCard();
+  const sn = $("#sys-note");
+  if (sn) {
+    sn.textContent =
+      readProvider() === "ollama_llm"
+        ? "本机模型跑在本机，这段不花钱；建议 200 字内，别写长剧本。"
+        : "当前是云端 API 路线，人设不会发出去，所以这块收起来了。";
+  }
+});
+
+on3("#sys-save", "click", async () => {
+  const who = (S && S.who) || "";
+  const ta = $("#sys-text");
+  const text = ta ? ta.value.trim() : "";
+  const r = await window.petCtl.setSystem(who, text);
+  if (!r || !r.ok) return toast("没存上");
+  toast(text ? "人设存给她了 · " + text.length + " 字" : "已清空");
+  sysLoadedFor = "";
+  refresh();
+});
+
+on3("#sys-clear", "click", async () => {
+  const ta = $("#sys-text");
+  if (ta) ta.value = "";
+  await window.petCtl.setSystem((S && S.who) || "", "");
+  toast("已清空");
+  sysLoadedFor = "";
+  refresh();
+});
+
+on3("#m-save", "click", async () => {
+  // 明确写清存给谁：别靠"主进程猜当前查看是谁"，切得快时会存错人
+  const who = (S && S.who) || "";
+  const cfg = {
+    who,
+    provider: $("#m-provider").value,
+    model: $("#m-name").value.trim(),
+    base_url: $("#m-base").value.trim(),
+    api_key: $("#m-key").value.trim(),
+  };
+  const r = await window.petCtl.setModel(cfg);
+  toast(r && r.ok ? (r.note || "已写入配置") : "写入失败：" + (r && r.error));
+  setTimeout(refresh, 1200);
+});
+
+on3("#m-test", "click", async () => {
+  $("#m-state").textContent = "测活中…";
+  const r = await window.petCtl.testModel({
+    provider: $("#m-provider").value,
+    model: $("#m-name").value.trim(),
+    base_url: $("#m-base").value.trim(),
+    api_key: $("#m-key").value.trim(),
+  });
+  $("#m-state").textContent = r && r.ok ? "通了" : "不通：" + (r && r.error);
+  $("#m-state").className = "pill " + (r && r.ok ? "ok" : "off");
+});
+
+on3("#m-list", "click", async () => {
+  const r = await window.petCtl.listModels();
+  const box = $("#m-models");
+  if (!r || !r.ok) {
+    box.innerHTML = '<div class="hint">' + esc((r && r.error) || "拉不到模型列表") + "</div>";
+    return;
+  }
+  box.innerHTML = r.models.length
+    ? '<div class="vlist">' + r.models.map((m) => '<div class="vchip" data-m="' + esc(m) + '">' + esc(m) + "</div>").join("") + "</div>"
+    : '<div class="hint">这台机器上 Ollama 还没有模型</div>';
+  Array.from(box.querySelectorAll(".vchip")).forEach((c) => {
+    c.addEventListener("click", () => {
+      $("#m-name").value = c.dataset.m;
+      toast("填进模型名了");
+    });
+  });
+});
+
+on3("#v-speed", "input", () => {
+  const v = Number($("#v-speed").value);
+  $("#v-speed-num").textContent = (v > 0 ? "+" : "") + v + "%";
+});
+on3("#v-save", "click", async () => {
+  const r = await window.petCtl.setVoice({
+    who: (S && S.who) || "",
+    id: window.__pickedVoice,
+    speed: Number($("#v-speed").value),
+  });
+  const nm = ((S && (S.personas || []).find((p) => p.id === (r && r.who))) || {}).name || "";
+  toast(r && r.ok ? "音色存到" + (nm ? "「" + nm + "」" : "她") + "名下了" : "没存上：" + ((r && r.error) || ""));
+  refresh();
+});
+on3("#v-try", "click", async () => {
+  const btn = $("#v-try");
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "合成中…";
+  try {
+    // 先把当前选的音色存到"她"名下，再用它合成，免得「试的和存的不一样」
+    const cfg = { who: (S && S.who) || "", id: window.__pickedVoice, speed: Number($("#v-speed").value) };
+    await window.petCtl.setVoice(cfg);
+    const r = await window.petCtl.tryVoice({
+      id: cfg.id,
+      speed: cfg.speed,
+      text: "我在这儿呢，音色听着还行吗？",
+    });
+    if (!r || !r.ok) {
+      toast("没合成出来：" + ((r && r.error) || "未知原因"));
+      return;
+    }
+    // data: 优先（不受 file:// 安全策略影响），file:// 兜底
+    const play = async (src) => {
+      const au = new Audio(src);
+      au.volume = 1;
+      await new Promise((res, rej) => {
+        au.onended = () => res();
+        au.onerror = () => rej(new Error("音频加载失败"));
+        au.play().then(res, rej);
+      });
+    };
+    const srcs = [r.dataUrl, r.url].filter(Boolean);
+    let played = false;
+    let lastErr = null;
+    for (const s of srcs) {
+      try {
+        await play(s);
+        played = true;
+        break;
+      } catch (e) {
+        lastErr = e;
+      }
+    }
+    if (played) toast("在放了 · " + String(r.voice || "").split("-").pop());
+    else toast("音频拿到了但播不动：" + ((lastErr && lastErr.message) || ""));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old;
+  }
+});
+
+window.petCtl.onState((st) => applyState(st));
+
+// ---------------- 口令门
+let gateTimer = null;
+let termTimer = null;
+function startLive() {
+  refresh();
+  bindLogBar();
+  renderTerm(true);
+  // 调参页要从主进程拿表，得等口令过了才能拉
+  if ($("#page-tune") && $("#page-tune").classList.contains("on")) renderTune();
+  if (!gateTimer) gateTimer = setInterval(refresh, 2000);
+  if (!termTimer) termTimer = setInterval(renderTerm, 2000);
+}
+function showGate(mode) {
+  const g = $("#gate");
+  g.classList.add("on");
+  g.dataset.mode = mode;
+  $("#gate-pin").value = "";
+  $("#gate-pin2").value = "";
+  $("#gate-err").textContent = "";
+  if (mode === "set") {
+    $("#gate-title").textContent = "先给控制台设个口令";
+    $("#gate-sub").textContent = "以后每次打开控制台都要输它。至少 4 位，别用 1234。";
+    $("#gate-pin2").style.display = "block";
+    $("#gate-go").textContent = "设好并进入";
+    $("#gate-forgot").style.display = "none";
+    $("#gate-recover-box").style.display = "none";
+  } else {
+    $("#gate-title").textContent = "控制台已锁定";
+    $("#gate-sub").textContent = "这里存着她的记忆和你的模型配置，输口令才能进。";
+    $("#gate-pin2").style.display = "none";
+    $("#gate-go").textContent = "进入";
+    $("#gate-forgot").style.display = "block";
+    $("#gate-recover-box").style.display = "none";
+  }
+  setTimeout(() => {
+    try {
+      $("#gate-pin").focus();
+    } catch (_) {}
+  }, 80);
+}
+async function submitGate() {
+  const mode = $("#gate").dataset.mode || "enter";
+  const pin = $("#gate-pin").value.trim();
+  if (mode === "set" && pin !== $("#gate-pin2").value.trim()) {
+    $("#gate-err").textContent = "两次输入不一样";
+    return;
+  }
+  let r = null;
+  try {
+    r = await window.petCtl.auth(pin);
+  } catch (e) {
+    $("#gate-err").textContent = "校验失败：" + ((e && e.message) || "");
+    return;
+  }
+  if (r && r.ok) {
+    $("#gate").classList.remove("on");
+    startLive();
+    if (r.recovery) {
+      try {
+        alert(
+          "口令设好了。\n\n这串恢复码收好，忘了口令时用它重置：\n\n" +
+            r.recovery +
+            "\n\n已经存到 pet-shell\\userdata\\console-recovery.txt，找不到就翻这个文件。"
+        );
+      } catch (_) {}
+    }
+    return;
+  }
+  $("#gate-err").textContent = (r && r.msg) || "进不去";
+  if (r && r.need === "set") showGate("set");
+}
+
+// 忘了口令：用恢复码清空后重设
+on3("#gate-forgot", "click", () => {
+  const box = $("#gate-recover-box");
+  box.style.display = box.style.display === "none" ? "block" : "none";
+  if (box.style.display === "block") {
+    try {
+      $("#gate-rec").focus();
+    } catch (_) {}
+  }
+});
+async function submitRecover() {
+  const code = $("#gate-rec").value.trim();
+  if (!code) {
+    $("#gate-err").textContent = "先把恢复码填上";
+    return;
+  }
+  let r = null;
+  try {
+    r = await window.petCtl.recover(code);
+  } catch (e) {
+    $("#gate-err").textContent = "重置失败：" + ((e && e.message) || "");
+    return;
+  }
+  if (r && r.ok) {
+    $("#gate-rec").value = "";
+    $("#gate-recover-box").style.display = "none";
+    $("#gate-err").textContent = "";
+    showGate("set");
+    $("#gate-title").textContent = "口令已清空，重新设一个";
+    $("#gate-sub").textContent = "恢复码用掉就失效了，这次设完会给你一把新的。";
+    return;
+  }
+  $("#gate-err").textContent = (r && r.msg) || "恢复码不对";
+}
+on3("#gate-rec-go", "click", submitRecover);
+on3("#gate-rec", "keydown", (e) => {
+  if (e.key === "Enter") submitRecover();
+});
+on3("#gate-go", "click", submitGate);
+["#gate-pin", "#gate-pin2"].forEach((s) => {
+  $(s).addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitGate();
+  });
+});
+
+async function boot() {
+  // 筛选条和日志面板的刷新口子跟权限无关，先绑上：
+  // 这样即使还停在口令门，面板也能显示「已锁定」而不是一片空白（自检也要靠它）。
+  try {
+    bindLogBar();
+  } catch (_) {}
+  let st = null;
+  try {
+    st = await window.petCtl.authState();
+  } catch (_) {}
+  if (st && st.need === "ok") {
+    startLive();
+    return;
+  }
+  showGate(st && st.need === "enter" ? "enter" : "set");
+}
+boot();
+</script>
+</body>
+</html>
+
+

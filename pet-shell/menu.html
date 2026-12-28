@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>桌宠菜单</title>
+<style>
+  html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+  body { -webkit-user-select: none; user-select: none; cursor: default; }
+  #stage { padding: 14px; }
+
+  /* ===== 下面整段是从 menu 脚本原样搬来的皮肤样式 ===== */
+  #db-menu{position:relative;z-index:1;width:264px;padding:9px;border-radius:18px;
+  background:radial-gradient(132% 58% at 50% -12%,rgba(168,153,255,.20),rgba(168,153,255,0) 62%),rgba(22,23,30,.9);
+  backdrop-filter:blur(24px) saturate(150%);-webkit-backdrop-filter:blur(24px) saturate(150%);
+  border:1px solid rgba(255,255,255,.11);box-shadow:0 14px 34px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.4),0 0 0 1px rgba(168,153,255,.06);
+  color:#f2f3f7;font:13px/1.45 "Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+  visibility:hidden;opacity:0;transform:translateY(-4px) scale(.975);transition:opacity .13s ease,transform .13s ease,visibility .13s;
+  max-height:calc(100vh - 28px);overflow-y:auto;overflow-x:hidden;user-select:none;}
+  #db-menu:before{content:"";position:absolute;left:16px;right:16px;top:0;height:1px;
+  background:linear-gradient(90deg,rgba(255,255,255,0),rgba(210,196,255,.55),rgba(255,255,255,0));pointer-events:none;}
+  #db-menu.show{visibility:visible;opacity:1;transform:none;}
+  #db-menu::-webkit-scrollbar{width:5px;}
+  #db-menu::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:3px;}
+  #db-menu *{box-sizing:border-box;}
+  #db-menu{box-sizing:border-box;}
+  #db-menu .m-head{display:flex;align-items:center;gap:10px;padding:8px 9px 10px;border-radius:14px;overflow:hidden;
+  background:linear-gradient(118deg,rgba(146,124,246,.30),rgba(96,84,180,.12) 62%,rgba(96,84,180,0)),rgba(24,25,33,.96);}
+  #db-menu .m-head:before{content:"";position:absolute;right:-26px;top:-34px;width:104px;height:104px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 42% 40%,rgba(222,214,255,.34),rgba(150,132,255,.14) 52%,rgba(150,132,255,0) 72%);}
+  #db-menu .m-head>*{position:relative;}
+  #db-menu .m-ava{width:34px;height:34px;border-radius:12px;flex:0 0 auto;position:relative;overflow:hidden;
+  background:radial-gradient(circle at 34% 30%,#e5dcff,#a68cff 58%,#6f5bd6);
+  box-shadow:0 0 0 1px rgba(255,255,255,.2) inset,0 4px 10px rgba(0,0,0,.35);}
+  #db-menu .m-ava img{position:absolute;width:196%;left:-26%;top:-1%;display:block;}
+  #db-menu .m-tt{flex:1;min-width:0;}
+  #db-menu .m-name{font-size:13.5px;font-weight:600;letter-spacing:.01em;}
+  #db-menu .m-sub{font-size:11px;color:rgba(255,255,255,.46);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;}
+  #db-menu .m-vbtn{flex:0 0 auto;width:30px;height:30px;border-radius:10px;border:1px solid rgba(255,255,255,.1);
+  background:rgba(255,255,255,.06);color:#fff;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;}
+  #db-menu .m-vbtn.on{background:rgba(150,132,255,.24);border-color:rgba(168,153,255,.5);color:#c8bcff;animation:dbpulse 2.4s ease-in-out infinite;}
+  #db-menu .m-vbtn svg{width:15px;height:15px;}
+  @keyframes dbpulse{0%,100%{box-shadow:0 0 0 0 rgba(168,153,255,.34);}55%{box-shadow:0 0 0 6px rgba(168,153,255,0);}}
+  #db-menu .m-sep{height:1px;margin:5px 8px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.11),rgba(255,255,255,0));}
+  #db-menu .m-gt{display:flex;align-items:center;gap:7px;font-size:10px;letter-spacing:.1em;color:rgba(255,255,255,.38);padding:7px 9px 3px;}
+  #db-menu .m-gt:before{content:"";width:3px;height:9px;border-radius:2px;flex:0 0 auto;
+  background:linear-gradient(#c3b4ff,#7b68e8);box-shadow:0 0 6px rgba(150,132,255,.5);}
+  #db-menu .m-gt:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.12),rgba(255,255,255,0));}
+  #db-menu .m-item{display:flex;align-items:center;gap:9px;min-height:30px;padding:4px 10px;border-radius:10px;cursor:pointer;
+  color:rgba(255,255,255,.9);transition:background .1s ease,color .1s ease;}
+  #db-menu .m-item:hover{background:rgba(255,255,255,.09);}
+  #db-menu .m-item:active{background:rgba(168,153,255,.24);}
+  #db-menu .m-item i{flex:0 0 auto;width:14px;height:14px;opacity:.62;display:flex;align-items:center;justify-content:center;}
+  #db-menu .m-item:hover i{opacity:.95;}
+  #db-menu .m-item i svg{width:14px;height:14px;}
+  #db-menu .m-item .lab{flex:1;min-width:0;white-space:normal;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;line-height:1.3;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all;}
+  #db-menu .m-item .tail{flex:0 0 auto;font-size:11px;color:rgba(255,255,255,.4);display:flex;align-items:center;gap:5px;}
+  #db-menu .m-item .tail svg{width:12px;height:12px;}
+  #db-menu .m-item.checked{color:#cfc4ff;}
+  #db-menu .m-item.checked .lab{font-weight:600;}
+  #db-menu .m-item.danger{color:#ff8093;}
+  #db-menu .m-item.off{opacity:.38;cursor:default;}
+  #db-menu .m-item.off:hover{background:none;}
+  #db-menu .m-item.hasKid .tail .arw{transition:transform .16s ease;opacity:.5;}
+  #db-menu .m-item.open .tail .arw{transform:rotate(90deg);}
+  #db-menu .m-item.sel{background:rgba(168,153,255,.22);color:#fff;}
+  #db-menu .m-dockb.sel{background:rgba(168,153,255,.24);color:#fff;border-color:rgba(168,153,255,.5);}
+  #db-menu .m-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:2px 4px;}
+  #db-menu .m-grid .m-item{height:32px;padding:0 8px;background:rgba(255,255,255,.035);}
+  #db-menu .m-grid .m-item .lab{font-size:12px;}
+  #db-menu .m-grid .m-item:hover{background:rgba(168,153,255,.18);}
+  #db-menu .m-kids{display:none;max-height:320px;overflow-y:auto;overflow-x:hidden;padding:2px 2px 3px 12px;margin-left:10px;border-left:1px solid rgba(255,255,255,.1);}
+  #db-menu .m-kids::-webkit-scrollbar{width:4px;}
+  #db-menu .m-kids::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:2px;}
+  #db-menu .m-kids.open{display:block;}
+  #db-menu .m-kids .m-item{height:30px;padding-left:9px;}
+  #db-menu .m-kids .m-item .lab{font-size:12px;color:rgba(255,255,255,.84);}
+  #db-menu .m-foot{display:flex;justify-content:space-between;font-size:10px;color:rgba(255,255,255,.28);padding:6px 10px 2px;}
+  #db-menu .m-foot .m-footl{display:flex;align-items:center;}
+  #db-menu .m-dock{display:flex;gap:6px;padding:8px 6px 4px;margin-top:3px;border-top:1px solid rgba(255,255,255,.075);
+  background:rgba(24,25,33,.97);border-radius:0 0 12px 12px;}
+  #db-menu .m-dockb{flex:1;height:34px;border-radius:11px;border:1px solid rgba(255,255,255,.09);
+  background:rgba(255,255,255,.05);color:rgba(255,255,255,.72);display:flex;align-items:center;justify-content:center;
+  padding:0;cursor:pointer;transition:background .1s ease,color .1s ease,border-color .1s ease,box-shadow .12s ease,transform .1s ease;}
+  #db-menu .m-dockb svg{width:15px;height:15px;}
+  #db-menu .m-dockb:hover{background:rgba(255,255,255,.13);color:#fff;transform:translateY(-1px);
+  box-shadow:0 6px 14px rgba(120,100,240,.2);}
+  #db-menu .m-dockb.on{background:rgba(150,132,255,.22);border-color:rgba(168,153,255,.45);color:#d3c8ff;}
+  #db-menu .m-dockb.danger:hover{background:rgba(255,90,110,.22);color:#ffa2ad;border-color:rgba(255,120,140,.35);}
+  #db-menu .m-dot{width:5px;height:5px;border-radius:50%;background:#8de3b0;box-shadow:0 0 6px rgba(141,227,176,.8);display:inline-block;margin-right:5px;vertical-align:1px;}
+
+  /* ---- bubble · 豆包 ---- */
+  #db-menu[data-skin="bubble"]{width:272px;border-radius:26px;
+  background:radial-gradient(120% 70% at 50% -14%,rgba(240,162,216,.30),rgba(240,162,216,0) 66%),rgba(34,24,33,.93);
+  box-shadow:0 14px 34px rgba(0,0,0,.55),0 0 0 1px rgba(240,162,216,.10);}
+  #db-menu[data-skin="bubble"] .m-head{flex-direction:column;align-items:center;text-align:center;gap:5px;padding:14px 12px 12px;border-radius:20px;
+  background:linear-gradient(160deg,rgba(240,162,216,.26),rgba(240,162,216,.05) 60%,rgba(0,0,0,0)),rgba(38,27,37,.96);}
+  #db-menu[data-skin="bubble"] .m-head:before{right:auto;left:50%;margin-left:-70px;top:-46px;width:140px;height:140px;}
+  #db-menu[data-skin="bubble"] .m-ava{width:46px;height:46px;border-radius:50%;
+  box-shadow:0 0 0 2px rgba(255,255,255,.5),0 6px 16px rgba(0,0,0,.4);}
+  #db-menu[data-skin="bubble"] .m-tt{width:100%;}
+  #db-menu[data-skin="bubble"] .m-name{font-size:14px;}
+  #db-menu[data-skin="bubble"] .m-vbtn{position:absolute;right:10px;top:10px;width:28px;height:28px;border-radius:50%;}
+  #db-menu[data-skin="bubble"] .m-gt{justify-content:center;letter-spacing:.18em;color:rgba(255,190,226,.62);}
+  #db-menu[data-skin="bubble"] .m-gt:before,#db-menu[data-skin="bubble"] .m-gt:after{display:none;}
+  #db-menu[data-skin="bubble"] .m-item{height:33px;border-radius:999px;background:rgba(255,255,255,.045);margin:2px 0;}
+  #db-menu[data-skin="bubble"] .m-item:hover{background:rgba(240,162,216,.20);}
+  #db-menu[data-skin="bubble"] .m-item.checked{color:#ffd6ec;}
+  #db-menu[data-skin="bubble"] .m-grid{gap:4px;}
+  #db-menu[data-skin="bubble"] .m-dock{border-top:none;background:transparent;}
+  #db-menu[data-skin="bubble"] .m-dockb{height:36px;border-radius:50%;}
+
+  /* ---- paper · ChatGPT ---- */
+  #db-menu[data-skin="paper"]{width:276px;border-radius:6px;background:#101c18;
+  background-image:linear-gradient(180deg,rgba(95,191,154,.07),rgba(0,0,0,0) 26%);
+  border:1px solid rgba(128,196,168,.20);box-shadow:0 14px 34px rgba(0,0,0,.55);}
+  #db-menu[data-skin="paper"]:before{background:linear-gradient(90deg,rgba(95,191,154,0),rgba(95,191,154,.5),rgba(95,191,154,0));}
+  #db-menu[data-skin="paper"] .m-head{border-radius:2px;background:linear-gradient(96deg,rgba(95,191,154,.20),rgba(95,191,154,.03) 54%,rgba(0,0,0,0));}
+  #db-menu[data-skin="paper"] .m-ava{border-radius:2px;background:linear-gradient(160deg,#8ee0bd,#2d7a60);}
+  #db-menu[data-skin="paper"] .m-gt{font-family:Consolas,"Cascadia Mono",monospace;letter-spacing:.06em;}
+  #db-menu[data-skin="paper"] .m-gt:before{content:"#";width:auto;height:auto;background:none;box-shadow:none;font-size:10.5px;color:rgba(140,214,184,.72);}
+  #db-menu[data-skin="paper"] .m-gt:after{background:linear-gradient(90deg,rgba(95,191,154,.22),rgba(95,191,154,0));}
+  #db-menu[data-skin="paper"] .m-item{height:32px;border-radius:1px;}
+  #db-menu[data-skin="paper"] .m-item:hover{background:rgba(95,191,154,.14);box-shadow:inset 2px 0 0 #5fbf9a;}
+  #db-menu[data-skin="paper"] .m-item.checked{color:#9ee8c6;}
+  #db-menu[data-skin="paper"] .m-dock{border-radius:0;background:#0d1714;}
+  #db-menu[data-skin="paper"] .m-dockb{border-radius:2px;}
+  #db-menu[data-skin="paper"] .m-sep{margin:5px 2px;}
+
+  /* ---- panel · Claude ---- */
+  #db-menu[data-skin="panel"]{width:266px;border-radius:3px;padding-left:15px;background:rgba(30,22,17,.94);
+  border:1px solid rgba(224,138,90,.18);box-shadow:0 14px 34px rgba(0,0,0,.55);}
+  #db-menu[data-skin="panel"]:after{content:"";position:absolute;left:6px;top:10px;bottom:10px;width:1px;pointer-events:none;
+  background:linear-gradient(180deg,rgba(224,138,90,.55),rgba(224,138,90,.08));}
+  #db-menu[data-skin="panel"] .m-head{background:none;padding-left:2px;border-radius:0;}
+  #db-menu[data-skin="panel"] .m-head:before{display:none;}
+  #db-menu[data-skin="panel"] .m-ava{border-radius:2px;background:linear-gradient(160deg,#f0b28c,#a95c31);}
+  #db-menu[data-skin="panel"] .m-gt{font-size:10.5px;letter-spacing:.14em;color:rgba(240,178,140,.66);padding-left:4px;}
+  #db-menu[data-skin="panel"] .m-gt:before{display:none;}
+  #db-menu[data-skin="panel"] .m-gt:after{background:linear-gradient(90deg,rgba(224,138,90,.28),rgba(224,138,90,0));}
+  #db-menu[data-skin="panel"] .m-item{height:35px;border-radius:0;padding-left:4px;}
+  #db-menu[data-skin="panel"] .m-item:hover{background:rgba(224,138,90,.13);}
+  #db-menu[data-skin="panel"] .m-item.checked{color:#ffc7a3;}
+  #db-menu[data-skin="panel"] .m-dock{background:transparent;border-top:1px solid rgba(224,138,90,.16);}
+  #db-menu[data-skin="panel"] .m-dockb{border-radius:0;background:transparent;border-color:transparent;}
+
+  /* ---- mono · DSH ---- */
+  #db-menu[data-skin="mono"]{width:280px;border-radius:4px;background:#0d1018;
+  background-image:radial-gradient(rgba(127,156,255,.10) 1px,transparent 1px);background-size:12px 12px;
+  border:1px solid rgba(127,156,255,.22);
+  box-shadow:0 0 0 1px rgba(127,156,255,.06),0 14px 34px rgba(0,0,0,.55);
+  font-family:Consolas,"Cascadia Mono","Microsoft YaHei",monospace;}
+  #db-menu[data-skin="mono"] .m-head{border-radius:2px;background:rgba(13,16,24,.92);border-bottom:1px solid rgba(127,156,255,.18);}
+  #db-menu[data-skin="mono"] .m-head:before{display:none;}
+  #db-menu[data-skin="mono"] .m-ava{border-radius:2px;background:linear-gradient(160deg,#9fb4ff,#3c4fbf);}
+  #db-menu[data-skin="mono"] .m-name:before{content:"~/ ";color:rgba(127,156,255,.66);}
+  #db-menu[data-skin="mono"] .m-gt{letter-spacing:.04em;color:rgba(127,156,255,.6);}
+  #db-menu[data-skin="mono"] .m-gt:before{content:"$";width:auto;height:auto;background:none;box-shadow:none;font-size:10.5px;color:#7f9cff;}
+  #db-menu[data-skin="mono"] .m-gt:after{background:linear-gradient(90deg,rgba(127,156,255,.24),rgba(127,156,255,0));}
+  #db-menu[data-skin="mono"] .m-item{height:29px;border-radius:2px;}
+  #db-menu[data-skin="mono"] .m-item:hover{background:rgba(127,156,255,.14);box-shadow:inset 0 0 0 1px rgba(127,156,255,.34);}
+  #db-menu[data-skin="mono"] .m-item.checked{color:#a9bdff;}
+  #db-menu[data-skin="mono"] .m-dock{background:#0b0e15;border-radius:0 0 2px 2px;}
+  #db-menu[data-skin="mono"] .m-dockb{border-radius:2px;}
+</style>
+</head>
+<body>
+<div id="stage"><div id="db-menu"></div></div>
+<script>
+(() => {
+  const ipc = window.electron && window.electron.ipcRenderer;
+  if (!ipc) return;
+
+  const PAD = 14;                 // #stage 的内边距，窗口比菜单大两圈，阴影不被裁太狠
+  const box = document.getElementById('db-menu');
+
+  const P = {
+    dot: 'M12 9v6',
+    hand: 'M9 11V6.5a1.5 1.5 0 0 1 3 0V11M12 10.5a1.5 1.5 0 0 1 3 0V12M15 11.5a1.5 1.5 0 0 1 3 0V16a5 5 0 0 1-5 5h-1a4 4 0 0 1-3.2-1.6L6 15.6a1.4 1.4 0 0 1 2.2-1.7L9 15',
+    smile: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 14.5a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01',
+    mic: 'M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
+    dress: 'M9 3h6l-1 4 4 12H6L10 7 9 3z',
+    window: 'M4 5h16v14H4zM4 9h16',
+    move: 'M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5',
+    refresh: 'M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4',
+    log: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5',
+    power: 'M12 3v9M7.5 6.5a7 7 0 1 0 9 0',
+    heart: 'M12 20s-7-4.6-7-9.4A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.6C19 15.4 12 20 12 20z',
+    wave: 'M4 12h2M18 12h2M12 4v2M12 18v2M6.6 6.6l1.5 1.5M15.9 15.9l1.5 1.5M17.4 6.6l-1.5 1.5M8.1 15.9l-1.5 1.5',
+    chat: 'M4 5h16v11H9l-5 4V5z',
+    nod: 'M12 4v13M7.5 12.5L12 17l4.5-4.5',
+    tilt: 'M4 17c2.6-8.4 13.4-8.4 16 0',
+    pop: 'M12 3l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L4.8 8.3l5-.7L12 3z',
+    gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 4.6 15H4.4a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 11.4 4V3.8a2 2 0 1 1 4 0V4a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a2 2 0 1 1 0 4h-.1',
+  };
+  const svg = (n) =>
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+    (P[n] || P.dot) + '"/></svg>';
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+
+  const itemHtml = (it, isKid) => {
+    if (it.type === 'sep') return '<div class="m-sep"></div>';
+    if (it.type === 'grid')
+      return '<div class="m-grid">' + (it.items || []).map((k) => itemHtml(k, false)).join('') + '</div>';
+    const cls = ['m-item'];
+    if (isKid) cls.push('m-child');
+    if (it.checked) cls.push('checked');
+    if (it.danger) cls.push('danger');
+    if (it.disabled) cls.push('off');
+    if (it.children && it.children.length) cls.push('hasKid');
+    const tail = it.children && it.children.length
+      ? '<svg class="arw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>'
+      : it.checked
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>'
+      : it.badge
+      ? '<span>' + esc(it.badge) + '</span>'
+      : '';
+    const kidHtml = it.children && it.children.length
+      ? '<div class="m-kids">' + it.children.map((k) => itemHtml(k, true)).join('') + '</div>'
+      : '';
+    return (
+      '<div class="' + cls.join(' ') + '" data-id="' + esc(it.id || '') + '">' +
+      '<i>' + svg(it.icon || 'dot') + '</i>' +
+      '<span class="lab">' + esc(it.label || '') + '</span>' +
+      '<span class="tail">' + tail + '</span>' +
+      '</div>' + kidHtml
+    );
+  };
+
+  // 头像用本地文件：菜单窗是自己加载的页面，不是底座那个 http 服务，
+  // 所以 /pet-assets/ 这种路径在这里不成立，得走 ../assets/... 相对路径。
+  const avatarSrc = (dir) => (dir ? '../assets/doubao-girl/frames/' + String(dir) + 'base.png' : '');
+
+  let data = null;
+  let opened = false;
+  let shown = false;
+
+  const render = () => {
+    if (!data) return;
+    box.dataset.skin = String(data.skin || 'glass');
+    const acc = String(data.accent || '#a68cff');
+    const head =
+      '<div class="m-head" style="background:linear-gradient(118deg,' + acc + '4d,' + acc + '16 62%,rgba(0,0,0,0)),rgba(24,25,33,.96)">' +
+      '<div class="m-ava">' +
+      (data.isGirl ? '<img src="' + avatarSrc(data.girlDir) + '" alt="">' : '') +
+      '</div>' +
+      '<div class="m-tt"><div class="m-name">' + esc(data.title || 'AI 桌宠') + '</div>' +
+      '<div class="m-sub">' + esc(data.subtitle || '') + '</div></div>' +
+      '<button class="m-vbtn' + (data.voiceOn ? ' on' : '') + '" data-vbtn="1" title="' +
+      (data.voiceOn ? '语音开，点一下关掉' : '语音关，点一下打开') + '">' + svg('mic') + '</button>' +
+      '</div><div class="m-sep"></div>';
+    const body = (data.groups || [])
+      .map((g) => '<div class="m-gt">' + esc(g.title || '') + '</div>' + (g.items || []).map((it) => itemHtml(it, false)).join(''))
+      .join('');
+    const dock = (data.dock || []).length
+      ? '<div class="m-dock">' +
+        data.dock
+          .map(
+            (d) =>
+              '<button class="m-dockb' + (d.checked ? ' on' : '') + (d.danger ? ' danger' : '') +
+              '" data-id="' + esc(d.id) + '" title="' + esc(d.title || '') + '">' + svg(d.icon || 'dot') + '</button>'
+          )
+          .join('') +
+        '</div>'
+      : '';
+    const foot = '<div class="m-foot"><span class="m-footl"><span class="m-dot"></span>' + esc(data.footer || '') +
+      '</span><span>拖这里可移动菜单 · Esc 关闭</span></div>';
+    box.innerHTML = head + body + '<div class="m-sep"></div>' + dock + foot;
+  };
+
+  // 量出菜单需要多大，交给主进程摆窗口（窗口正好是菜单大小 + 内边距）
+  const measure = () => {
+    const w = Math.round(box.offsetWidth + PAD * 2);
+    const h = Math.round(box.offsetHeight + PAD * 2);
+    ipc.send('menu-measure', { w, h });
+  };
+
+  const open = (payload) => {
+    data = (payload && payload.data) || {};
+    const first = !opened;
+    opened = true;
+    selIdx = -1;
+    render();
+    if (first) {
+      shown = false;
+      box.classList.remove('show');
+      requestAnimationFrame(() => measure());
+    } else {
+      measure();
+    }
+  };
+
+  const close = () => {
+    opened = false;
+    shown = false;
+    box.classList.remove('show');
+  };
+
+  // ---------- 拖动：只挪这扇菜单窗，人物在别的窗口里，动不了 ----------
+  let dragging = false;
+  let lx = 0, ly = 0, moved = 0;
+  const onMove = (ev) => {
+    if (!dragging) return;
+    const dx = ev.screenX - lx;
+    const dy = ev.screenY - ly;
+    if (!dx && !dy) return;
+    moved += Math.abs(dx) + Math.abs(dy);
+    lx = ev.screenX;
+    ly = ev.screenY;
+    ipc.send('menu-drag', { dx, dy });
+    ev.preventDefault();
+  };
+  const onUp = () => {
+    if (!dragging) return;
+    dragging = false;
+    document.removeEventListener('mousemove', onMove, true);
+    document.removeEventListener('mouseup', onUp, true);
+    document.body.style.cursor = '';
+  };
+  const startDrag = (ev) => {
+    dragging = true;
+    moved = 0;
+    lx = ev.screenX;
+    ly = ev.screenY;
+    document.body.style.cursor = 'grabbing';
+    ipc.send('menu-drag-begin');
+    document.addEventListener('mousemove', onMove, true);
+    document.addEventListener('mouseup', onUp, true);
+    ev.preventDefault();
+  };
+  box.addEventListener('mousedown', (ev) => {
+    if (ev.button !== 0) return;
+    const t = ev.target;
+    if (t.closest && t.closest('.m-item,.m-dockb,.m-vbtn,.m-kids')) return;
+    startDrag(ev);
+  });
+  // 菜单外面的那圈透明内边距也算把手（它是窗口的一部分，但没有元素接事件）
+  document.addEventListener('mousedown', (ev) => {
+    if (ev.button !== 0) return;
+    if (ev.target.closest && ev.target.closest('#db-menu')) return;
+    startDrag(ev);
+  });
+
+  // ---------- 条目点击 ----------
+  // 会换窗口/换页面的动作才收菜单，开关类留在原地继续点
+  const CLOSE_AFTER = /^(win:mode|win:home|win:reload|app:quit|app:logs|app:project|app:devtools|pet:console|ws:open:|ws:new|ws:copy|ws:pick|app:dshpick|llm:console|troupe:)/;
+
+  box.addEventListener('click', (ev) => {
+    const vb = ev.target.closest ? ev.target.closest('.m-vbtn') : null;
+    if (vb) {
+      vb.classList.toggle('on');
+      ipc.send('pet-menu-action', 'toggle:voice');
+      return;
+    }
+    const db = ev.target.closest ? ev.target.closest('.m-dockb') : null;
+    if (db) {
+      const did = db.getAttribute('data-id') || '';
+      if (did) {
+        ipc.send('menu-request-close');
+        ipc.send('pet-menu-action', did);
+      }
+      return;
+    }
+    const el = ev.target.closest ? ev.target.closest('.m-item') : null;
+    if (!el || el.classList.contains('off')) return;
+    const id = el.getAttribute('data-id') || '';
+    const kids = el.nextElementSibling;
+    if (kids && kids.classList.contains('m-kids')) {
+      const isOpen = kids.classList.toggle('open');
+      el.classList.toggle('open', isOpen);
+      measure();
+      return;
+    }
+    if (!id) return;
+    if (CLOSE_AFTER.test(id)) ipc.send('menu-request-close');
+    ipc.send('pet-menu-action', id);
+  });
+  box.addEventListener('contextmenu', (ev) => ev.preventDefault());
+
+  // ---------- 键盘 ----------
+  let selIdx = -1;
+  const selectables = () => Array.from(box.querySelectorAll('.m-item:not(.off), .m-dockb'));
+  const paintSel = () => {
+    selectables().forEach((n, i) => n.classList.toggle('sel', i === selIdx));
+    const cur = selectables()[selIdx];
+    if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+  };
+  document.addEventListener('keydown', (ev) => {
+    if (!opened) return;
+    const list = selectables();
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+      if (!list.length) return;
+      ev.preventDefault();
+      selIdx = ev.key === 'ArrowDown'
+        ? (selIdx + 1) % list.length
+        : (selIdx - 1 + list.length) % list.length;
+      paintSel();
+      return;
+    }
+    if (ev.key === 'Enter') {
+      const cur = list[selIdx];
+      if (cur) {
+        ev.preventDefault();
+        cur.click();
+      }
+      return;
+    }
+    if (ev.key === 'Escape' || ev.keyCode === 27) ipc.send('menu-request-close');
+  }, true);
+
+  // 失焦不立刻关：点一下别处时焦点可能马上回来，等 260ms 再确认
+  window.addEventListener('blur', () => {
+    setTimeout(() => {
+      if (opened && !document.hasFocus()) ipc.send('menu-request-close');
+    }, 260);
+  });
+
+  ipc.on('menu-data', (_e, payload) => {
+    try { open(payload || {}); } catch (err) { ipc.send('menu-request-close'); }
+  });
+  ipc.on('menu-close', () => close());
+  // 主进程把窗口摆好、尺寸定好了，才把菜单露出来（避免先闪一帧错位）
+  ipc.on('menu-shown', () => {
+    if (!opened) return;
+    shown = true;
+    box.classList.add('show');
+    try { window.focus(); } catch (_) {}
+  });
+})();
+</script>
+</body>
+</html>

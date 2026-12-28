@@ -1,0 +1,28 @@
+# ---- 运行时产物：绝不入库 ----
+pet-shell/node_modules/
+pet-shell/userdata/
+*.log
+logs/
+out*.txt
+out*.log
+*.bak
+
+# ---- 第三方底座（有上游仓库，不随本项目分发）----
+Open-LLM-VTuber/
+.pythons/
+
+# ---- 打包产物 ----
+DoubaoPet/
+
+# ---- 3D 模型与中间构建物（体积大 / 许可各自归属，见 assets/pet-3d/README.md）----
+assets/pet-3d/vrm/
+assets/pet-3d/xinglan/source/*.glb
+assets/pet-3d/xinglan/source/*.vrm
+_3d_build/
+_trash_*/
+
+# ---- 凭据与本地配置 ----
+.env
+**/settings.json
+**/*.key
+**/*.pem

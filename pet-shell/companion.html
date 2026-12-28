@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>桌宠</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: transparent; overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  /* ---------- 立绘层 ----------
+   * 以前这里是 background-image 一张静图，所以除主窗那位有呼吸、别的形象都是纸片。
+   * 现在拆成两层：整身（呼吸）+ 上半身重复层（绕腰摆），跟主窗 #db-girl 用的是同一套手法。
+   */
+  #ph {
+    position: absolute; left: 0; right: 0; top: 0; bottom: 0;
+    display: flex; align-items: flex-end; justify-content: center;
+    cursor: grab;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+  body.ready #ph { opacity: 1; }
+  body.dragging #ph { cursor: grabbing; }
+
+  #body {
+    /* 用 object-fit 而不是写死高度：窗口比例和图的画布比例理论上一致，
+       但换过形象/重算过尺寸时可能有 1~2px 误差，contain 能保证永远不被裁边 */
+    width: 100%; height: 100%;
+    object-fit: contain; object-position: 50% 100%;
+    display: block;
+    transform-origin: 50% 100%;
+    animation: comp-breathe 4.6s ease-in-out infinite;
+    will-change: transform;
+    user-select: none; -webkit-user-drag: none;
+    filter: none;
+  }
+
+  /* 上半身单独一层：只露腰以上（58.6%~60.4% 互补遮罩），单独摆，下半身不动 */
+  #torso {
+    position: absolute; inset: 0;
+    display: flex; align-items: flex-end; justify-content: center;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, #000 0 58.6%, rgba(0, 0, 0, 0) 60.4%);
+    mask-image: linear-gradient(to bottom, #000 0 58.6%, rgba(0, 0, 0, 0) 60.4%);
+  }
+  #torso img {
+    width: 100%; height: 100%;
+    object-fit: contain; object-position: 50% 100%;
+    display: block;
+    transform-origin: 50% 45.5%;
+    animation: comp-sway 7.6s ease-in-out infinite;
+    will-change: transform;
+    user-select: none; -webkit-user-drag: none;
+    filter: none;
+  }
+
+  @keyframes comp-breathe {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    50%      { transform: translateY(-1.3px) scale(1.0016, 1.0032); }
+  }
+  @keyframes comp-sway {
+    0%   { transform: translate(0, 0) rotate(0deg); }
+    18%  { transform: translate(-1.1px, -1.2px) rotate(-0.5deg); }
+    38%  { transform: translate(0.2px, -0.2px) rotate(0.09deg); }
+    58%  { transform: translate(1.2px, -1.4px) rotate(0.55deg); }
+    78%  { transform: translate(-0.3px, 0.3px) rotate(-0.07deg); }
+    100% { transform: translate(0, 0) rotate(0deg); }
+  }
+
+  /* ---------- 状态：说话 / 思考 / 聆听 ----------
+   * 没有 blink/talk 差分帧，就用「上半身律动」代替口型：
+   * 说话时上半身跟着气息快速小幅点头，思考时歪着头慢慢回正，聆听时微微前倾。
+   */
+  body.s-speaking #body { animation-duration: 3.1s; }
+  body.s-speaking #torso img { animation: comp-talk 0.46s ease-in-out infinite; }
+  @keyframes comp-talk {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50%      { transform: translateY(-1.7px) rotate(-0.22deg); }
+  }
+
+  body.s-thinking #torso img { animation: comp-think 3.6s ease-in-out infinite; }
+  @keyframes comp-think {
+    0%, 100% { transform: rotate(0deg) translateY(0); }
+    30%      { transform: rotate(-1.5deg) translateY(-0.8px); }
+    62%      { transform: rotate(-0.7deg) translateY(-0.3px); }
+  }
+
+  body.s-listening #body { animation-duration: 5.4s; }
+  body.s-listening #torso img { animation: comp-listen 5.8s ease-in-out infinite; }
+  @keyframes comp-listen {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50%      { transform: translateY(-0.6px) rotate(0.28deg) scale(1.003, 1.002); }
+  }
+
+  /* ---------- 互动动作（纯 CSS，任何形象都能播） ---------- */
+  #ph.a-bounce #body { animation: comp-bounce 0.56s ease-out 1; }
+  #ph.a-jump   #body { animation: comp-jump 0.8s cubic-bezier(0.3, 1.35, 0.5, 1) 1; }
+  #ph.a-nod    #body { animation: comp-nod 1s ease-in-out 1; }
+  #ph.a-shy    #body { animation: comp-shy 1.2s ease-in-out 1; }
+  #ph.a-spin   #body { animation: comp-spin 1.15s ease-in-out 1; }
+  #ph.a-wave   #body { animation: comp-wave 1.5s ease-in-out 1; }
+  #ph.a-tilt   #body,
+  #ph.a-tilt   #torso img { animation: comp-tilt 1.6s ease-in-out 1; }
+  #ph.a-glance #body { animation: comp-glance 2.4s ease-in-out 1; }
+  #ph.a-deep   #body { animation: comp-deep 5.4s ease-in-out 1; }
+
+  @keyframes comp-bounce {
+    0%   { transform: translateY(0) scale(1); }
+    35%  { transform: translateY(-5px) scale(1.016, 0.99); }
+    70%  { transform: translateY(1px) scale(0.994, 1.008); }
+    100% { transform: translateY(0) scale(1); }
+  }
+  @keyframes comp-jump {
+    0%   { transform: translateY(0) scale(1); }
+    20%  { transform: translateY(2px) scale(1.026, 0.96); }
+    52%  { transform: translateY(-22px) scale(0.975, 1.04); }
+    74%  { transform: translateY(3px) scale(1.03, 0.955); }
+    100% { transform: translateY(0) scale(1); }
+  }
+  @keyframes comp-nod {
+    0%, 100% { transform: translateY(0); }
+    25%      { transform: translateY(6px) scale(1.008, 0.992); }
+    55%      { transform: translateY(-1px); }
+    78%      { transform: translateY(4px) scale(1.006, 0.994); }
+  }
+  @keyframes comp-shy {
+    0%, 100% { transform: translateY(0) scale(1); }
+    28%      { transform: translateY(3px) scale(0.985, 0.995); }
+    62%      { transform: translateY(1px) scale(0.99, 1.002); }
+  }
+  @keyframes comp-spin {
+    0%   { transform: scale(1, 1); }
+    50%  { transform: scale(0.86, 1.012); }
+    100% { transform: scale(1, 1); }
+  }
+  @keyframes comp-wave {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    28%      { transform: translateY(-6px) scale(1.004, 1.014); }
+    52%      { transform: translateY(-2px) scale(1.002, 1.006); }
+    72%      { transform: translateY(-5px) scale(1.003, 1.011); }
+  }
+  @keyframes comp-tilt {
+    0%, 100% { transform: rotate(0deg); }
+    35%      { transform: rotate(2deg) translateY(-0.5px); }
+    70%      { transform: rotate(1.1deg); }
+  }
+  @keyframes comp-glance {
+    0%, 100% { transform: translateX(0) scale(1, 1); }
+    26%      { transform: translateX(-1.6px) scale(0.999, 1.001); }
+    68%      { transform: translateX(1.2px) scale(1.001, 0.999); }
+  }
+  @keyframes comp-deep {
+    0%, 100% { transform: translateY(0) scale(1, 1); }
+    45%      { transform: translateY(-2.4px) scale(1.003, 1.006); }
+  }
+
+  /* 上场：从略小略低淡入并回弹一下，别硬切 */
+  body.ready #ph { animation: comp-enter 0.42s cubic-bezier(0.22, 1.2, 0.4, 1) 1; }
+  @keyframes comp-enter {
+    0%   { opacity: 0; transform: translateY(7px) scale(0.975); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  /* 名字 / 亲密度：都挂在她脑袋旁边，不挡脸 */
+  #name, #aff {
+    position: absolute; right: 4px;
+    padding: 2px 8px; border-radius: 10px;
+    font: 10.5px/1.5 "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: #e9e7f7; white-space: nowrap;
+    background: rgba(13, 15, 22, 0.58);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+    opacity: 0; transition: opacity 0.16s ease;
+    z-index: 6;
+  }
+  #name { top: 6px; }
+  #aff { top: 26px; font-size: 10px; color: #cfc8ff; opacity: 0.85; }
+  body:hover #name { opacity: 1; }
+  /* 亲密度各记各的：她旁边这个牌子由外壳按「人物旁显示徽章」开关推 show 来显隐 */
+  #aff[data-show="0"] { opacity: 0; }
+
+  /* 她自己的小菜单：跟主窗同一套（同一份数据、同一套版式）。
+     窗口在右键时朝一侧撑开，菜单待在她旁边那半，尺寸由外壳算好交下来（JS 设
+     left/top/width/max-height），所以这里不写死位置，也不跟着体型缩水 */
+  #menu {
+    position: absolute; left: 4px; top: 4px; width: 300px;
+    box-sizing: border-box; padding: 6px;
+    overflow-y: auto;
+    border-radius: 14px;
+    background: rgba(13, 15, 22, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+    backdrop-filter: blur(14px) saturate(1.1);
+    font: 11.5px/1.35 "Microsoft YaHei", "PingFang SC", sans-serif;
+    color: #e9e7f7;
+    display: none;
+    z-index: 9;
+  }
+  #menu.show { display: block; }
+  /* 菜单本身可以拖着走：光标提示一下，拖的时候别选中文字 */
+  body.menu-open #menu { cursor: grab; }
+  body.menu-dragging #menu { cursor: grabbing; }
+  body.menu-dragging #menu * { cursor: grabbing; }
+  /* 菜单开着时，名字牌/亲密度徽章/状态条都收起来：菜单头上已经有一份，
+     留着只会从菜单边上飘出来（用户对「徽章/气泡跑到人身上或屏外」很敏感） */
+  body.menu-open #name,
+  body.menu-open #aff,
+  body.menu-open #st { display: none !important; }
+  #menu::-webkit-scrollbar { width: 4px; }
+  #menu::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 2px; }
+
+  /* 头部：头像 + 名字 + 副标题 + 麦克风 */
+  .m-top { display: flex; align-items: center; gap: 8px; padding: 3px 4px 7px; }
+  .m-av {
+    width: 34px; height: 34px; border-radius: 50%; overflow: hidden; flex: 0 0 auto;
+    border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.06);
+  }
+  .m-av img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 12%; }
+  .m-tt { flex: 1; min-width: 0; }
+  .m-tt .m-name { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-sub { font-size: 9.5px; color: rgba(255,255,255,.45); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-vbtn {
+    flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.14);
+    color: #d9d4f5; font-size: 11px; cursor: pointer;
+  }
+  .m-vbtn.on { background: rgba(168,153,255,.26); border-color: rgba(168,153,255,.6); }
+
+  .m-head {
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 5px 6px; border-bottom: 1px solid rgba(255,255,255,.09);
+    margin-bottom: 4px;
+  }
+  .m-back {
+    width: 18px; height: 18px; border-radius: 6px; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,.08); cursor: pointer; font-size: 12px;
+  }
+  .m-back:hover { background: rgba(168,153,255,.26); }
+  .m-dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
+  .m-name { font-size: 12px; font-weight: 600; flex: 1; min-width: 0;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .m-aff { font-size: 9.5px; color: #b9b2e6; flex: 0 0 auto; }
+  .m-item {
+    display: flex; align-items: center; gap: 6px;
+    height: 25px; padding: 0 6px; border-radius: 8px; cursor: pointer;
+    white-space: nowrap;
+  }
+  .m-item:hover { background: rgba(255,255,255,.09); }
+  .m-item.on { background: rgba(168,153,255,.2); }
+  .m-item.dis { opacity: .45; cursor: default; }
+  .m-item .ic { width: 13px; text-align: center; opacity: .7; flex: 0 0 auto;
+                display: flex; align-items: center; justify-content: center; }
+  .m-item .ic svg { width: 12.5px; height: 12.5px; display: block; }
+  .m-dockb svg { width: 14px; height: 14px; display: block; }
+  .m-vbtn svg { width: 13px; height: 13px; display: block; }
+  .m-item .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .m-item .ar, .m-item .ck { flex: 0 0 auto; font-size: 10px; opacity: .55; }
+  .m-item .ck { color: #b9a6ff; opacity: .95; }
+  .m-sep { height: 1px; margin: 4px 5px; background: rgba(255,255,255,.08); }
+  .m-gt { font-size: 9px; letter-spacing: .08em; color: rgba(255,255,255,.36);
+          padding: 5px 6px 2px; }
+
+  /* 网格：四个客户端那种并排小按钮 */
+  .m-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 2px 4px 4px; }
+  .m-grid b {
+    display: block; text-align: center; font-weight: 400; font-size: 10.5px;
+    padding: 6px 4px; border-radius: 9px; cursor: pointer;
+    background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .m-grid b:hover { background: rgba(168,153,255,.22); border-color: rgba(168,153,255,.5); }
+
+  /* 底部图标栏：跟主窗 dock 同款 */
+  .m-dock {
+    display: flex; gap: 4px; padding: 5px 4px 3px; margin-top: 3px;
+    border-top: 1px solid rgba(255,255,255,.08);
+  }
+  .m-dockb {
+    flex: 1; height: 26px; border-radius: 8px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08);
+    color: #d9d4f5; font-size: 11px;
+  }
+  .m-dockb:hover { background: rgba(168,153,255,.22); border-color: rgba(168,153,255,.5); }
+  .m-dockb.on { background: rgba(168,153,255,.24); border-color: rgba(168,153,255,.55); }
+  .m-dockb.danger:hover { background: rgba(255,110,130,.24); border-color: rgba(255,110,130,.5); }
+
+  .m-foot { margin-top: 4px; padding: 3px 6px 1px; font-size: 9px;
+            color: rgba(255,255,255,.32); white-space: nowrap; overflow: hidden; }
+
+  /* 状态气泡：她现在是听 / 想 / 说，一眼看得见（主窗用的是底座自带那个，
+     同伴窗没有，就在这里自己画一个，位置贴她头顶右侧） */
+  #st {
+    position: absolute; right: 4px; top: 8px; z-index: 8;
+    max-width: 62%;
+    padding: 3px 9px 3px 8px; border-radius: 12px;
+    background: rgba(16, 18, 26, 0.62);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px);
+    color: #eae7fb; font: 10.5px/1.4 "Microsoft YaHei", "PingFang SC", sans-serif;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    pointer-events: none;
+    opacity: 0; transform: translateY(-3px);
+    transition: opacity .22s ease, transform .22s ease;
+  }
+  #st.show { opacity: 1; transform: translateY(0); }
+  body.s-listening #st { border-color: rgba(140, 220, 255, .34); }
+  body.s-thinking #st { border-color: rgba(200, 170, 255, .4); }
+  body.s-speaking #st { border-color: rgba(255, 200, 140, .42); }
+
+  /* 对话气泡：跟主窗 #db-say 同一套观感，落在她自己脚下（同伴窗是贴身的，
+     底部就是她的脚，正好当字幕位）。问她什么，字就在她脚下出，不再全飘到星澜身上。 */
+  #say {
+    position: absolute; left: 4px; right: 4px; bottom: 6px; z-index: 9;
+    padding: 7px 10px 7px 12px; border-radius: 13px;
+    background: rgba(16, 18, 26, 0.74);
+    -webkit-backdrop-filter: blur(12px) saturate(140%);
+    backdrop-filter: blur(12px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+    color: #f4f5f9; font: 11.5px/1.45 "Microsoft YaHei", "PingFang SC", sans-serif;
+    letter-spacing: .2px;
+    max-height: 58%; overflow: hidden;
+    white-space: pre-wrap; word-break: break-word;
+    pointer-events: none;
+    opacity: 0; transform: translateY(6px); visibility: hidden;
+    transition: opacity .18s ease, transform .18s ease;
+  }
+  #say.show { opacity: 1; transform: none; visibility: visible; }
+  #say::before {
+    content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 3px;
+    border-radius: 3px; background: #8f7bff;
+  }
+  #say[data-kind="me"] { color: #dff2ff; }
+  #say[data-kind="me"]::before { background: #6fc8ff; }
+
+  /* 任务小卡：贴在头顶偏下一点，跟主窗 #db-task 同一套观感，字更小、
+     保证在同伴这种「贴身」窗口里也不挡住脸。干完 4 秒自己收。 */
+  #task {
+    position: absolute; left: 3px; right: 3px; bottom: 34px; z-index: 8;
+    padding: 5px 8px 6px 10px; border-radius: 10px;
+    background: rgba(14, 16, 24, 0.76);
+    -webkit-backdrop-filter: blur(9px) saturate(140%);
+    backdrop-filter: blur(9px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    color: #eceaf7; font: 10px/1.45 "Microsoft YaHei", "PingFang SC", sans-serif;
+    pointer-events: none; opacity: 0; transform: translateY(-3px);
+    transition: opacity .2s ease, transform .2s ease;
+    max-height: 46%; overflow: hidden; word-break: break-word;
+  }
+  #task.show { opacity: 1; transform: none; }
+  #task::before {
+    content: ""; position: absolute; left: 0; top: 5px; bottom: 5px; width: 3px;
+    border-radius: 3px; background: #8f7bff;
+  }
+  #task[data-state="running"]::before { background: #7ad0ff; }
+  #task[data-state="queued"]::before { background: #ffc46b; }
+  #task[data-state="wait"]::before { background: #ff9ecb; }
+  #task[data-state="done"]::before { background: #7be3a6; }
+  #task[data-state="fail"]::before { background: #ff7b8a; }
+  #task .t1 { font-weight: 600; color: #fff; }
+  #task .t2 { margin-top: 2px; color: #c9c6dc; }
+</style>
+</head>
+<body>
+<div id="ph">
+  <img id="body" alt="" draggable="false">
+  <div id="torso"><img id="torso-img" alt="" draggable="false"></div>
+</div>
+<div id="name"></div>
+<div id="aff"></div>
+<div id="st"></div>
+<div id="task"></div>
+<div id="say"></div>
+<div id="menu"></div>
+<script>
+  const LABEL = {
+    xinglan: "通用 · 星澜",
+    doubao: "豆包",
+    gpt: "ChatGPT",
+    claude: "Claude",
+    dsh: "DeepSeek Harness",
+  };
+  const id = new URLSearchParams(location.search).get("id") || "xinglan";
+  const ph = document.getElementById("ph");
+  const bodyImg = document.getElementById("body");
+  const torsoImg = document.getElementById("torso-img");
+  const nm = document.getElementById("name");
+  const aff = document.getElementById("aff");
+  const menu = document.getElementById("menu");
+  const ipc = window.electron && window.electron.ipcRenderer;
+  nm.textContent = LABEL[id] || id;
+
+  const BACKEND = "http://127.0.0.1:12393";
+  // 先预载、拿到了再挂上去：
+  // 以前是每 2.5s 直接换一次带时间戳的 URL 重试，每换一次都要重新下载+解码整张大图，
+  // 肉眼看到的就是立绘闪几下。现在只有真失败才重试。
+  let tries = 0;
+  let revealed = false;
+  let retry = null;
+  function reveal() {
+    if (revealed) return;
+    revealed = true;
+    document.body.classList.add("ready");
+    if (ipc) ipc.send("companion-image-ready");
+  }
+  function load(bust) {
+    const url = BACKEND + "/pet-assets/" + id + "/base.png" + (bust ? "?v=" + Date.now() : "");
+    const probe = new Image();
+    probe.onload = function () {
+      // 已在缓存里，挂到两层上都是瞬时的
+      bodyImg.src = url;
+      torsoImg.src = url;
+      if (retry) { clearInterval(retry); retry = null; }
+      reveal();
+    };
+    probe.onerror = function () {
+      // 后端还没起来：交给下面的定时器再试，成功那次会自己停
+    };
+    probe.src = url;
+  }
+  load(false);
+  retry = setInterval(function () {
+    tries += 1;
+    if (tries > 6) {
+      clearInterval(retry);
+      retry = null;
+      reveal(); // 实在拿不到图也别把人一直藏着
+      return;
+    }
+    load(true);
+  }, 2000);
+
+  // ---------------- 动作 / 状态 ----------------
+  const ACTS = ["a-bounce", "a-jump", "a-nod", "a-shy", "a-spin", "a-wave", "a-tilt", "a-glance", "a-deep"];
+  let actTimer = null;
+  function play(name) {
+    if (ACTS.indexOf("a-" + name) < 0) return;
+    ph.classList.remove.apply(ph.classList, ACTS);
+    void ph.offsetWidth; // 强制回流，让连续点同一个动作也能重播
+    ph.classList.add("a-" + name);
+    clearTimeout(actTimer);
+    actTimer = setTimeout(function () { ph.classList.remove("a-" + name); }, 1700);
+  }
+
+  // 这轮台词归不归我。五个人共用一路后端，声音一响大家都有反应，
+  // 但「谁张嘴」只能有一个：没点名就是主窗那位说，我们只在旁边听着、轻轻点头。
+  let speakerMine = false;
+  let lastRaw = "idle";
+
+  function setState(s) {
+    const list = ["idle", "listening", "thinking", "speaking"];
+    const raw = list.indexOf(String(s)) >= 0 ? String(s) : "idle";
+    lastRaw = raw;
+    const st = (raw === "speaking" && !speakerMine) ? "listening" : raw;
+    list.forEach(function (k) { document.body.classList.toggle("s-" + k, k === st); });
+    showState(st);
+  }
+
+  // 状态气泡：听 / 想 / 说 的时候亮出来，空闲就收起来
+  const stEl = document.getElementById("st");
+  const ST_TEXT = { listening: "正在听你说…", thinking: "想一想…", speaking: "说话中…" };
+  function showState(k) {
+    if (!stEl) return;
+    if (!ST_TEXT[k]) { stEl.classList.remove("show"); return; }
+    stEl.textContent = ST_TEXT[k];
+    stEl.classList.add("show");
+  }
+
+  // ---------------- 对话气泡：谁被问，字就落谁的脚下 ----------------
+  // 主窗那套 __dbSay 的简化版（同伴窗没有底座，不用管 WS 队列）。
+  // 语义跟主窗一致：ms = -1 是「挂起」，等语音念完（__dbSpeakEnd）才按气泡停留倒计时。
+  const sayEl = document.getElementById("say");
+  let sayTimer = null, sayHoldTimer = null, sayHolding = false, sayAudio = null;
+  const saySec = function () {
+    const v = Number(window.__dbBubbleSec);
+    return Number.isFinite(v) && v >= 0 ? v : 12;
+  };
+  function sayHide() { if (sayEl) sayEl.classList.remove("show"); }
+  function sayRelease() {
+    if (!sayHolding) return;
+    sayHolding = false;
+    clearTimeout(sayHoldTimer); sayHoldTimer = null;
+    const s = saySec();
+    if (s > 0) sayTimer = setTimeout(sayHide, s * 1000);
+  }
+  window.__dbSay = function (kind, text, ms) {
+    const raw = String(text == null ? "" : text).replace(/\s+/g, " ").trim();
+    if (!raw || !sayEl) return false;
+    sayEl.dataset.kind = kind === "me" ? "me" : "ai";
+    sayEl.textContent = raw.length > 180 ? raw.slice(0, 180) + "…" : raw;
+    sayEl.classList.add("show");
+    clearTimeout(sayTimer); clearTimeout(sayHoldTimer);
+    sayHolding = false;
+    if (Number(ms) === -1) {
+      sayHolding = true;
+      sayHoldTimer = setTimeout(sayRelease, 7000);
+      return true;
+    }
+    const wait = Number.isFinite(Number(ms)) && Number(ms) > 0 ? Number(ms) : saySec() * 1000;
+    if (wait > 0) sayTimer = setTimeout(sayHide, wait);
+    return true;
+  };
+  window.__dbSpeakStart = function () {
+    if (sayHolding) { clearTimeout(sayHoldTimer); sayHoldTimer = null; }
+    return true;
+  };
+  window.__dbSpeakEnd = function () { sayRelease(); return true; };
+  window.__dbSayHide = function () {
+    sayHolding = false; clearTimeout(sayTimer); clearTimeout(sayHoldTimer); sayHide(); return true;
+  };
+  window.__dbPlayVoice = function (url) {
+    try {
+      if (sayAudio) { try { sayAudio.pause(); } catch (e) {} }
+      const a = new Audio(url);
+      sayAudio = a;
+      a.onplay = function () { if (window.__dbSpeakStart) window.__dbSpeakStart(); };
+      const done = function () { if (window.__dbSpeakEnd) window.__dbSpeakEnd(); };
+      a.onended = done;
+      a.onerror = done;
+      const p = a.play();
+      if (p && p.catch) p.catch(function () { done(); });
+      return true;
+    } catch (e) { return false; }
+  };
+  window.__dbPlayVoiceData = function (payload) {
+    try {
+      if (!payload || !payload.data) { if (window.__dbSpeakEnd) window.__dbSpeakEnd(); return false; }
+      const blob = new Blob([payload.data], { type: payload.mime || "audio/wav" });
+      return window.__dbPlayVoice(URL.createObjectURL(blob));
+    } catch (e) {
+      if (window.__dbSpeakEnd) window.__dbSpeakEnd();
+      return false;
+    }
+  };
+
+  // 掐断正在念的这句（用户插话了，半句话不能继续占着耳朵）
+  window.__dbStopVoice = function () {
+    try { if (sayAudio) sayAudio.pause(); } catch (e) {}
+    if (window.__dbSpeakEnd) window.__dbSpeakEnd();
+    return true;
+  };
+
+  // ---------------------------------------------------------------- 任务小卡
+  // 谁接了活就在谁旁边挂一张：在干嘛、卡在哪、干完没。
+  // 主窗那张叫 #db-task，这里叫 #task（同伴窗口小，样式稍微收一档）。
+  let taskTimer = null;
+  window.__dbTask = function (card) {
+    const box = document.getElementById("task");
+    if (!box) return false;
+    clearTimeout(taskTimer);
+    if (!card) {
+      box.classList.remove("show");
+      return true;
+    }
+    box.dataset.state = card.state || "running";
+    box.innerHTML = "";
+    const a = document.createElement("div");
+    a.className = "t1";
+    a.textContent = (card.stateLabel || "在干") + " · " + (card.goal || "");
+    box.appendChild(a);
+    if (card.note) {
+      const b = document.createElement("div");
+      b.className = "t2";
+      b.textContent = card.note;
+      box.appendChild(b);
+    }
+    box.classList.add("show");
+    if (card.state === "done" || card.state === "fail" || card.state === "wait") {
+      taskTimer = setTimeout(function () { box.classList.remove("show"); }, 4000);
+    }
+    return true;
+  };
+
+  if (ipc) {
+    ipc.on("companion-state", function (_e, s) { setState(s); });
+    ipc.on("companion-say", function (_e, p) { if (p) window.__dbSay(p.kind, p.text, p.ms); });
+    ipc.on("companion-voice", function (_e, p) { window.__dbPlayVoiceData(p); });
+    ipc.on("companion-voice-stop", function () { window.__dbStopVoice(); });
+    ipc.on("companion-speak", function (_e, cmd) {
+      if (cmd === "start") window.__dbSpeakStart(); else window.__dbSpeakEnd();
+    });
+    ipc.on("companion-task", function (_e, card) { window.__dbTask(card); });
+    // 外壳通知：这一轮要不要我接话。归属一变就按最新状态重渲一次
+    ipc.on("companion-speaker", function (_e, mine) {
+      speakerMine = !!mine;
+      setState(lastRaw);
+    });
+    ipc.on("companion-anim", function (_e, n) { play(n); });
+    // 可能是在点名之后才上场的，主动问一句这轮归不归我
+    try { ipc.send("companion-whoami"); } catch (_) {}
+  }
+
+  // 闲着的时候也得有「活气」：每 9~22 秒随机来一个极轻的小动作
+  function idleTicker() {
+    const gap = 9000 + Math.random() * 13000;
+    setTimeout(function () {
+      if (!document.body.classList.contains("s-speaking")) {
+        play(Math.random() < 0.72 ? "glance" : "deep");
+      }
+      idleTicker();
+    }, gap);
+  }
+  idleTicker();
+
+  // ---------------- 她的菜单（跟主窗同一套数据、同一套版式） ----------------
+  // 不再自己维护一份：右键时向外壳要 buildPetMenuData({who:id}) 的结果，
+  // 内容和主窗一模一样，只有「客户端」那几项按她裁（gpt 只列 ChatGPT，通用四个都能叫）。
+  let lastData = null;
+  let stack = []; // 子菜单路径
+  let SUBS = [];  // 本屏所有子菜单项的原始数据，DOM 上只挂下标
+
+  // 图标走内联 SVG，不再用 ▭ ☺ ◷ 这些符号字：透明窗里字体回退不可靠，
+  // 豆包那个麦克风就是显示成方框/空白的。这份 path 跟主窗 PET_MENU_SCRIPT 同一套。
+  const P = {
+    dot: "M12 9v6",
+    hand: "M9 11V6.5a1.5 1.5 0 0 1 3 0V11M12 10.5a1.5 1.5 0 0 1 3 0V12M15 11.5a1.5 1.5 0 0 1 3 0V16a5 5 0 0 1-5 5h-1a4 4 0 0 1-3.2-1.6L6 15.6a1.4 1.4 0 0 1 2.2-1.7L9 15",
+    smile: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8.5 14.5a4 4 0 0 0 7 0M9 9.5h.01M15 9.5h.01",
+    mic: "M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21",
+    micOff: "M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M4 4l16 16",
+    dress: "M9 3h6l-1 4 4 12H6L10 7 9 3z",
+    window: "M4 5h16v14H4zM4 9h16",
+    move: "M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5",
+    refresh: "M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4",
+    log: "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5",
+    power: "M12 3v9M7.5 6.5a7 7 0 1 0 9 0",
+    heart: "M12 20s-7-4.6-7-9.4A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.6C19 15.4 12 20 12 20z",
+    wave: "M4 12h2M18 12h2M12 4v2M12 18v2M6.6 6.6l1.5 1.5M15.9 15.9l1.5 1.5M17.4 6.6l-1.5 1.5M8.1 15.9l-1.5 1.5",
+    chat: "M4 5h16v11H9l-5 4V5z",
+    nod: "M12 4v13M7.5 12.5L12 17l4.5-4.5",
+    tilt: "M4 17c2.6-8.4 13.4-8.4 16 0",
+    pop: "M12 3l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L4.8 8.3l5-.7L12 3z",
+    gear: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 4.6 15H4.4a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 11.4 4V3.8a2 2 0 1 1 4 0V4a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a2 2 0 1 1 0 4h-.1",
+    clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.2v5l3.4 2",
+  };
+  function svg(n) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
+      'stroke-linecap="round" stroke-linejoin="round"><path d="' + (P[n] || P.dot) + '"/></svg>';
+  }
+  const esc = function (s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  };
+
+  // 跟主窗 PET_MENU_SCRIPT 里那份白名单一致：这几类点完就收菜单，其余留在原地
+  // troupe: 也算——非星澜那个电源键就是"她回屋"，窗跟着一起消失
+  const CLOSE_AFTER = /^(win:mode|win:home|win:reload|app:quit|app:logs|app:project|app:devtools|pet:console|ws:open:|ws:new|ws:copy|ws:pick|app:dshpick|llm:console|troupe:)/;
+
+  function itemHtml(it) {
+    if (!it) return "";
+    if (it.type === "sep") return '<div class="m-sep"></div>';
+    if (it.type === "grid") {
+      return '<div class="m-grid">' +
+        (it.items || []).map(function (g) {
+          return '<b data-act="' + esc(g.id) + '">' + esc(g.label) + '</b>';
+        }).join("") + '</div>';
+    }
+    const kids = Array.isArray(it.children) && it.children.length;
+    let attr;
+    let mark = "";
+    if (kids) {
+      SUBS.push(it);
+      attr = ' data-sub="' + (SUBS.length - 1) + '"';
+      mark = '<span class="ar">›</span>';
+    } else {
+      attr = ' data-act="' + esc(it.id || "") + '"';
+      if (it.checked) mark = '<span class="ck">✓</span>';
+    }
+    return '<div class="m-item' + (it.checked && !kids ? ' on' : '') + (it.disabled ? ' dis' : '') + '"' + attr + '>' +
+      '<span class="ic">' + svg(it.icon) + '</span>' +
+      '<span class="tx">' + esc(it.label || "") + '</span>' + mark + '</div>';
+  }
+
+  function paint() {
+    const d = lastData;
+    if (!d) return;
+    SUBS = [];
+    // 子页：一条「‹ 返回」+ 这一层的条目
+    if (stack.length) {
+      const top = stack[stack.length - 1];
+      menu.innerHTML =
+        '<div class="m-head"><span class="m-back" data-back="1">‹</span>' +
+        '<span class="m-name">' + esc(top.title || "返回") + '</span></div>' +
+        '<div class="m-body">' + (top.items || []).map(itemHtml).join("") + '</div>';
+      return;
+    }
+    let h = '<div class="m-top">' +
+      '<div class="m-av" style="border-color:' + esc(d.accent || "#a68cff") + '">' +
+      // 立绘是后端挂的静态目录，必须走绝对地址：这个页面是 file:// 打开的，
+      // 写成 "/pet-assets/..." 会解析到 file:///pet-assets，头像就空了
+      (d.girlDir ? '<img src="' + BACKEND + '/pet-assets/' + esc(d.girlDir) + 'base.png" alt="">' : '') +
+      '</div>' +
+      '<div class="m-tt"><div class="m-name">' + esc(d.title || id) + '</div>' +
+      '<div class="m-sub">' + esc(d.subtitle || "") + '</div></div>' +
+      '<button class="m-vbtn' + (d.voiceOn ? " on" : "") + '" data-act="toggle:voice" title="语音开关">' +
+      svg(d.voiceOn ? "mic" : "micOff") + '</button>' +
+      '</div><div class="m-sep"></div>';
+    h += '<div class="m-body">';
+    (d.groups || []).forEach(function (g) {
+      h += '<div class="m-gt">' + esc(g.title || "") + '</div>';
+      h += (g.items || []).map(itemHtml).join("");
+    });
+    h += '</div>';
+    if ((d.dock || []).length) {
+      h += '<div class="m-dock">' + d.dock.map(function (x) {
+        return '<button class="m-dockb' + (x.checked ? " on" : "") + (x.danger ? " danger" : "") + '"' +
+          ' data-act="' + esc(x.id) + '" title="' + esc(x.title || "") + '">' + svg(x.icon) + '</button>';
+      }).join("") + '</div>';
+    }
+    h += '<div class="m-foot">' + esc(d.footer || "") + '　·　Esc 关闭</div>';
+    menu.innerHTML = h;
+  }
+
+  // 换完档位/开关后重取一份数据，勾选状态立刻变（菜单不关，跟主窗一致）
+  async function refreshData() {
+    if (!ipc || !menu.classList.contains("show")) return;
+    try {
+      const d = await ipc.invoke("companion-menu", id);
+      if (d) {
+        lastData = d;
+        paint();
+        reportRect();
+      }
+    } catch (e) {}
+  }
+
+  let menuBusy = false;
+  let menuDrag = null;
+  let lastAvatar = null;
+  // 菜单要摆在 300 宽的位置，外壳会把她的窗朝一侧撑开。撑开之后如果让立绘跟着
+  // 撑满，她会当场变大跳一下——所以把立绘钉回原来的矩形，菜单另占旁边那块。
+  function pinAvatar(a) {
+    const ph = document.getElementById("ph");
+    if (!ph) return;
+    if (a) {
+      ph.style.left = a.x + "px";
+      ph.style.top = a.y + "px";
+      ph.style.width = a.w + "px";
+      ph.style.height = a.h + "px";
+      ph.style.right = "auto";
+      ph.style.bottom = "auto";
+    } else {
+      ph.style.left = ""; ph.style.top = "";
+      ph.style.width = ""; ph.style.height = "";
+      ph.style.right = ""; ph.style.bottom = "";
+    }
+  }
+
+  // 菜单落在外壳算好的那块面板里（她旁边那半边），不压人
+  function placePanel(p) {
+    if (!p) return;
+    menu.style.left = p.x + "px";
+    menu.style.top = p.y + "px";
+    menu.style.width = p.w + "px";
+    menu.style.right = "auto";
+    menu.style.maxHeight = Math.max(120, p.h - 8) + "px";
+  }
+  function clearPanel() {
+    menu.style.left = ""; menu.style.top = ""; menu.style.width = "";
+    menu.style.right = ""; menu.style.maxHeight = "";
+  }
+
+  // 撑窗前先把立绘按"当前这一帧的矩形"冻住：
+  // 窗口一变大，#ph 的 inset:0 会让她瞬间撑满新窗口（看着就是人猛地变大再缩回去）。
+  function freezeAvatar() {
+    const ph = document.getElementById("ph");
+    if (!ph) return;
+    const r = ph.getBoundingClientRect();
+    ph.style.left = Math.round(r.left) + "px";
+    ph.style.top = Math.round(r.top) + "px";
+    ph.style.width = Math.round(r.width) + "px";
+    ph.style.height = Math.round(r.height) + "px";
+    ph.style.right = "auto";
+    ph.style.bottom = "auto";
+  }
+
+  const raf2 = function () {
+    return new Promise(function (res) {
+      requestAnimationFrame(function () { requestAnimationFrame(res); });
+    });
+  };
+
+  async function openMenu() {
+    if (!ipc || menuBusy) return;
+    if (menu.classList.contains("show")) { closeMenu(); return; }
+    menuBusy = true;
+    try {
+      // 顺序很要紧：先把数据拿到手（这步可能要等后端状态），再撑窗。
+      // 反过来做的话，窗口已经撑大、菜单还没画出来，中间那段就是「一闪」。
+      const d = await ipc.invoke("companion-menu", id);
+      if (!d) { closeMenu(); return; }
+      lastData = d;
+      stack = [];
+      if (d.affinity && aff) aff.textContent = d.affinity.name + " " + d.affinity.points;
+      paint();
+      freezeAvatar();
+      document.body.classList.add("menu-open");
+      // 外壳把窗朝一侧撑开，并回传「她该钉在哪」「菜单该待在哪」
+      const box = await ipc.invoke("companion-menu-open", id);
+      pinAvatar(box && box.avatar);
+      lastAvatar = (box && box.avatar) || null;
+      placePanel(box && box.panel);
+      // 等布局落定再显形，避免先画在旧尺寸里再跳一下
+      await raf2();
+      menu.classList.add("show");
+      try { ipc.send("companion-menu-visible", true); } catch (e) {}
+      // 窗口刚被撑大，screenX/screenY 要等一帧才准；报几次，
+      // 外壳那边靠这个矩形判断「点在菜单里还是菜单外」，报错了就会一点就关
+      requestAnimationFrame(reportRect);
+      setTimeout(reportRect, 80);
+      setTimeout(reportRect, 220);
+    } catch (e) {
+    } finally {
+      menuBusy = false;
+    }
+  }
+
+  function closeMenu() {
+    // 不管当前看着是开是关，都报一次：外壳那边要按这条把窗口尺寸还原，
+    // 漏报一次她就永远卡在「为菜单撑宽」的样子里。
+    menu.classList.remove("show");
+    document.body.classList.remove("menu-open");
+    document.body.classList.remove("menu-dragging");
+    pinAvatar(null);
+    lastAvatar = null;
+    menuDrag = null;
+    clearPanel();
+    stack = [];
+    if (ipc) {
+      try { ipc.send("companion-menu-visible", false); } catch (e) {}
+      try { ipc.invoke("companion-menu-close").catch(function () {}); } catch (e) {}
+    }
+  }
+
+  // 菜单的屏幕矩形（DIP）报给外壳：外壳靠它区分「点在菜单里」和「点在菜单外」
+  function reportRect() {
+    if (!ipc || !menu.classList.contains("show")) return;
+    try {
+      var r = menu.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      var k = window.innerWidth > 0 ? window.outerWidth / window.innerWidth : 1;
+      ipc.send("companion-menu-rect", {
+        x: Math.round(window.screenX + r.left * k),
+        y: Math.round(window.screenY + r.top * k),
+        w: Math.round(r.width * k),
+        h: Math.round(r.height * k)
+      });
+    } catch (e) {}
+  }
+  if (ipc) {
+    ipc.on("companion-menu-close", function () { closeMenu(); });
+    // 主进程那边状态变了（开麦/切档/换形象/权限…）就重拉一份，勾选状态立刻跟上。
+    // 以前只有主窗菜单会实时刷，同伴菜单打开后就定在那儿，看着像"两套开关"。
+    ipc.on("companion-menu-refresh", function () { refreshData(); });
+    // 菜单开着的时候体型被改了：外壳按新尺寸重算过窗口和面板，这里重新钉一遍。
+    // 少了这一步，立绘还按撑开时那个大矩形画，超出窗口只露一部分。
+    ipc.on("companion-menu-rebox", function (box) {
+      if (!box) return;
+      pinAvatar(box.avatar);
+      lastAvatar = box.avatar || null;
+      placePanel(box.panel);
+      requestAnimationFrame(reportRect);
+      setTimeout(reportRect, 120);
+    });
+    // 窗口自己变了尺寸（换档位、或者菜单收起还原）：菜单没开着就把立绘的
+    // inline 尺寸交还给 CSS（inset:0），不然旧矩形会一直挂着，人看着不完整
+    var resizeTimer = 0;
+    window.addEventListener("resize", function () {
+      if (resizeTimer) clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        if (!menu.classList.contains("show")) {
+          pinAvatar(null);
+          clearPanel();
+        }
+        reportRect();
+      }, 90);
+    });
+    // 外壳推她自己那份亲密度（各记各的，谁也不共用别人的数字）
+    ipc.on("companion-aff", function (a) {
+      if (!aff || !a) return;
+      aff.dataset.show = a.show === false ? "0" : "1";
+      aff.textContent = (a.levelName || "") + " " + (a.points == null ? "" : a.points);
+    });
+  }
+
+  menu.addEventListener("click", function (ev) {
+    const t = ev.target;
+    if (t.closest && t.closest("[data-back]")) {
+      stack.pop();
+      paint();
+      ev.stopPropagation();
+      return;
+    }
+    const el = t.closest ? t.closest(".m-item, .m-grid b, .m-dockb, .m-vbtn") : null;
+    if (!el) return;
+    ev.stopPropagation();
+    // 子菜单：就地翻一层，不关菜单
+    const sub = el.getAttribute("data-sub");
+    if (sub !== null && sub !== undefined && sub !== "") {
+      const it = SUBS[Number(sub)];
+      if (it) {
+        stack.push({ title: it.label, items: it.children });
+        paint();
+      }
+      return;
+    }
+    const act = el.getAttribute("data-act") || "";
+    if (!act || !ipc) return;
+    if (act.indexOf("act:") === 0) {
+      // 互动动作：她自己就地播，别绕主进程走一圈
+      play(act.slice(4));
+      ipc.send("companion-anim-played", { id: id, anim: act.slice(4) });
+    } else {
+      ipc.send("companion-menu-act", { who: id, act: act });
+    }
+    if (CLOSE_AFTER.test(act)) { closeMenu(); return; }
+    setTimeout(refreshData, 140);
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Escape") return;
+    if (stack.length) { stack.pop(); paint(); return; }
+    closeMenu();
+  });
+
+  // ---------------- 拖动 / 单击 / 双击 ----------------
+  // 注意：给主进程发的是「从按下那一刻起的累计位移」，不是每帧增量。
+  // 发增量时主进程按「起点 + 增量」定位，窗口每帧只挪一点点、永远追不上鼠标，看起来就是原地抖。
+  let dragging = false, lastX = 0, lastY = 0, startX = 0, startY = 0, moved = 0, downAt = 0;
+
+  function endDrag() {
+    if (!dragging) return;
+    dragging = false;
+    document.body.classList.remove("dragging");
+    if (ipc) ipc.send("companion-drag-end");
+    // 左键只负责拖她：原地单击什么都不做，菜单只认右键（双击才直接进对话）
+  }
+
+  ph.addEventListener("pointerdown", function (ev) {
+    if (ev.button !== 0 || !ipc) return;
+    if (menu.classList.contains("show")) closeMenu();
+    dragging = true;
+    moved = 0;
+    downAt = Date.now();
+    startX = ev.screenX;
+    startY = ev.screenY;
+    lastX = startX;
+    lastY = startY;
+    document.body.classList.add("dragging");
+    try { ph.setPointerCapture(ev.pointerId); } catch (e) {}
+    ipc.send("companion-drag-start");
+    ev.preventDefault();
+  });
+
+  function followMouse(ev) {
+    if (!dragging || !ipc) return;
+    // 只是告诉主进程「鼠标动了」，具体挪多少由主进程读系统光标算，避免坐标反馈环
+    ipc.send("companion-drag");
+  }
+
+  // 窗口会跟着鼠标跑，pointermove 只绑 document（别和 ph 上重复绑，否则一帧发两次）
+  document.addEventListener("pointermove", followMouse);
+  ph.addEventListener("pointerup", endDrag);
+  ph.addEventListener("pointercancel", endDrag);
+  document.addEventListener("pointerup", endDrag);
+
+  // 双击 = 直接说话
+  ph.addEventListener("dblclick", function () {
+    if (!ipc) return;
+    closeMenu();
+    ipc.send("companion-act", { id: id, act: "chat" });
+  });
+
+  window.addEventListener("blur", function () {
+    if (dragging) {
+      dragging = false;
+      document.body.classList.remove("dragging");
+      if (ipc) ipc.send("companion-drag-end");
+    }
+  });
+
+  // 右键 = 摊开菜单。用的就是主窗那一套（同一份数据、同一套版式），
+  // 内容和可开的客户端按她自己的形象裁：通用能叫五个，gpt 只列 ChatGPT。
+  // 260ms 内的第二下右键当抖动丢掉——双触发会变成「开→关」，看着就是闪一下。
+  let lastMenuAt = 0;
+  window.addEventListener("contextmenu", function (ev) {
+    ev.preventDefault();
+    const now = Date.now();
+    if (now - lastMenuAt < 260) return;
+    lastMenuAt = now;
+    openMenu();
+  });
+
+  // 菜单能拖：拖的是整个窗口，但立绘反向补偿，所以她在屏幕上原地不动，
+  // 只有菜单跟着鼠标走。松手就停在那儿，关掉菜单窗口会回到她脚下。
+  menu.addEventListener("pointerdown", function (ev) {
+    if (ev.button !== 0) return;
+    const t = ev.target;
+    // 点在菜单项/按钮上就是点它，不开拖
+    if (t.closest && t.closest(".m-item, .m-grid b, .m-dockb, .m-vbtn, .m-back")) return;
+    menuDrag = { x0: ev.screenX, y0: ev.screenY };
+    if (ipc) { try { ipc.send("companion-menu-drag-begin"); } catch (e) {} }
+    document.body.classList.add("menu-dragging");
+    try { menu.setPointerCapture(ev.pointerId); } catch (e) {}
+    ev.preventDefault();
+  });
+
+  // 点菜单外就关。以前只有主窗那条靠全局左键钩子 + 矩形对账来关，同伴窗这边
+  // 完全没兜底：钩子漏一次（缩放比、屏变了、钩子被别的软件挡了）菜单就关不掉，
+  // 只能按 Esc。这里在页面里补一道，判据最简单：点在菜单外面就收。
+  window.addEventListener("pointerdown", function (ev) {
+    if (!menu.classList.contains("show")) return;
+    if (menuDrag) return;
+    const t = ev.target;
+    if (menu.contains(t)) return;
+    // 点她本人不算"点空白"：拖动/双击那边自己会先收菜单
+    if (ph && ph.contains(t)) return;
+    closeMenu();
+  }, true);
+
+  window.addEventListener("pointermove", function (ev) {
+    if (!menuDrag) return;
+    let dx = ev.screenX - menuDrag.x0;
+    let dy = ev.screenY - menuDrag.y0;
+    // 别把她挤出窗口：她的屏幕位置要钉死，能挪的幅度受窗口留白限制
+    if (lastAvatar) {
+      const maxR = lastAvatar.x;
+      const minR = lastAvatar.x - (window.innerWidth - lastAvatar.w);
+      const maxD = lastAvatar.y;
+      const minD = lastAvatar.y - (window.innerHeight - lastAvatar.h);
+      dx = Math.max(minR, Math.min(dx, maxR));
+      dy = Math.max(minD, Math.min(dy, maxD));
+      ph.style.left = lastAvatar.x - dx + "px";
+      ph.style.top = lastAvatar.y - dy + "px";
+    }
+    if (ipc) { try { ipc.send("companion-menu-drag", { dx: dx, dy: dy }); } catch (e) {} }
+    reportRect();
+  });
+
+  function endMenuDrag() {
+    if (!menuDrag) return;
+    menuDrag = null;
+    document.body.classList.remove("menu-dragging");
+  }
+  window.addEventListener("pointerup", endMenuDrag);
+  window.addEventListener("pointercancel", endMenuDrag);
+
+  refreshData();
+  // 进来先问一次自己的亲密度：推送只在状态变化时来，初次加载得主动拉
+  if (ipc) {
+    ipc.invoke("companion-affinity", id)
+      .then(function (a) {
+        if (!a || !aff) return;
+        aff.dataset.show = a.show === false ? "0" : "1";
+        aff.textContent = (a.levelName || "") + " " + (a.points == null ? "" : a.points);
+      })
+      .catch(function () {});
+  }
+  setState("idle");
+  // 自测用：外部可以直接把菜单摊开看 / 播动作
+  window.__compShow = function (on) { return on ? openMenu() : closeMenu(); };
+  window.__compRefresh = refreshData;
+  window.__compPlay = play;
+  window.__compState = setState;
+</script>
+</body>
+</html>

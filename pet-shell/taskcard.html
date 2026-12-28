@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>任务牌</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: transparent; overflow: hidden;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; -webkit-user-select: none; user-select: none; }
+
+  /* 一整块牌子：顶上一个人名 + 下面是几行活。整扇窗都是透明的，只有牌子有底色。 */
+  #card {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 6px;
+    box-sizing: border-box; padding: 8px 10px 8px 12px;
+    border-radius: 12px;
+    background: rgba(16, 18, 27, 0.88);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+    -webkit-backdrop-filter: blur(10px) saturate(140%);
+    backdrop-filter: blur(10px) saturate(140%);
+    color: #eceaf7;
+    opacity: 0; transform: translateY(4px) scale(0.985);
+    transition: opacity .16s ease, transform .16s ease;
+    display: flex; flex-direction: column;
+  }
+  #card.show { opacity: 1; transform: none; }
+
+  .hd { height: 30px; flex: 0 0 30px; display: flex; align-items: center; gap: 7px; }
+  .hd .who { font-size: 11px; color: #cdd3e2; font-weight: 600; letter-spacing: .3px; }
+  .hd .cnt { font-size: 10px; color: #8b93a6; }
+  /* 活多的时候才有的折叠按钮：展开看全部 / 收起来只留一行 */
+  .hd .fold {
+    margin-left: auto; cursor: pointer; font-size: 10.5px; color: #9fb4d8;
+    padding: 2px 8px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.04); font-family: inherit;
+  }
+  .hd .fold:hover { color: #cfe1ff; border-color: rgba(120, 170, 255, .55); background: rgba(120, 170, 255, .12); }
+  .hd .fold[hidden] { display: none; }
+
+  .rows { flex: 1 1 auto; display: flex; flex-direction: column; overflow: hidden; }
+  /* 一行一件活：整行都能点，鼠标移上去变手掌、底色亮一点 */
+  .row {
+    height: 42px; flex: 0 0 42px; position: relative;
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 2px 0 10px; box-sizing: border-box; border-radius: 9px;
+    cursor: pointer;
+  }
+  .row::before {
+    content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3.5px;
+    border-radius: 3px; background: #8f7bff;
+  }
+  .row[data-state="running"]::before { background: #7ad0ff; }
+  .row[data-state="queued"]::before { background: #ffc46b; }
+  .row[data-state="wait"]::before { background: #ff9ecb; }
+  .row[data-state="done"]::before { background: #7be3a6; }
+  .row[data-state="fail"]::before { background: #ff7b8a; }
+  .row:hover { background: rgba(255, 255, 255, .07); }
+
+  .row .mid { flex: 1 1 auto; min-width: 0; }
+  .row .t1 {
+    font-size: 12.5px; line-height: 1.3; font-weight: 600; color: #fff;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .row .t2 {
+    margin-top: 2px; font-size: 10.5px; line-height: 1.25; color: #b0aec6;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .row .side { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  /* 这活走的哪条路：本地工具 / 模型 / 客户端 */
+  .row .rt {
+    font-size: 9.5px; padding: 1px 6px; border-radius: 7px; letter-spacing: .3px;
+    border: 1px solid rgba(255, 255, 255, .16); color: #cfd6e6; white-space: nowrap;
+  }
+  .row .rt[data-route="local"] { color: #a9e5c6; border-color: rgba(123, 227, 166, .45); }
+  .row .rt[data-route="model"] { color: #a9d5ff; border-color: rgba(122, 208, 255, .45); }
+  .row .rt[data-route="client"] { color: #e9c6ff; border-color: rgba(210, 158, 255, .45); }
+  .row .rt[data-route="ego"] { color: #ffd9a3; border-color: rgba(255, 191, 110, .45); }
+  .row .tm { font-size: 9px; color: #7b8395; }
+
+  .more {
+    flex: 0 0 18px; height: 18px; line-height: 18px; font-size: 10px;
+    color: #8b93a6; text-align: center; cursor: pointer;
+  }
+  .more:hover { color: #cfe1ff; }
+  .more[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div id="card">
+  <div class="hd"><span class="who"></span><span class="cnt"></span><button class="fold" hidden></button></div>
+  <div class="rows"></div>
+  <div class="more" hidden></div>
+</div>
+<script>
+  const qs = new URLSearchParams(location.search);
+  const qowner = qs.get("owner") || "";
+  const card = document.getElementById("card");
+  const whoEl = card.querySelector(".who");
+  const cntEl = card.querySelector(".cnt");
+  const foldEl = card.querySelector(".fold");
+  const rowsEl = card.querySelector(".rows");
+  const moreEl = card.querySelector(".more");
+  const ipc = window.electron && window.electron.ipcRenderer;
+  let cur = null;
+
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function hhmmss(t) {
+    const d = t ? new Date(t) : new Date();
+    const p = function (n) { return String(n).padStart(2, "0"); };
+    return p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  }
+
+  window.__dbCard = function (payload) {
+    cur = payload || null;
+    if (!payload || !payload.rows || !payload.rows.length) {
+      card.classList.remove("show");
+      return true;
+    }
+    whoEl.textContent = payload.name || qowner || "";
+    cntEl.textContent = payload.total > 1 ? "· " + payload.total + " 个活" : "";
+    const canFold = payload.total > 1;
+    foldEl.hidden = !canFold;
+    if (canFold) foldEl.textContent = payload.open ? "收起 ▴" : "展开 ▾";
+    rowsEl.innerHTML = payload.rows
+      .map(function (r) {
+        const route = r.route || "";
+        // 牌面上字会被截断：鼠标停上去看全的（原生 tooltip，不受这块小窗裁剪）
+        const tip = [r.goal, r.note || "", (r.id || "") + " · " + (r.routeTxt || "") + " · " + (r.stateLabel || "")].join(" · ");
+        return (
+          '<div class="row" data-tid="' + esc(r.id) + '" data-state="' + (r.state || "running") +
+            '" data-client="' + esc(r.client || "") + '" data-route="' + esc(route) + '" title="' + esc(tip) + '">' +
+          '<div class="mid"><div class="t1">' + esc(r.goal) + '</div>' +
+          '<div class="t2">' + esc(r.note || "") + '</div></div>' +
+          '<div class="side"><span class="rt" data-route="' + route + '">' + esc(r.routeTxt || "—") + '</span>' +
+          '<span class="tm">' + hhmmss(r.at) + '</span></div>' +
+          '</div>'
+        );
+      })
+      .join("");
+    moreEl.hidden = !payload.more;
+    moreEl.textContent = payload.more ? "还有 " + payload.more + " 个（展开看）" : "";
+    card.classList.add("show");
+    return true;
+  };
+
+  // 点某一行：交给客户端的活跳客户端看进度，本地/模型的活打开控制台看详情
+  rowsEl.addEventListener("click", function (e) {
+    const row = e.target.closest && e.target.closest(".row");
+    if (!row || !cur) return;
+    if (ipc) ipc.send("card-act", { id: qowner, task: row.dataset.tid, client: row.dataset.client || "", route: row.dataset.route || "" });
+  });
+
+  foldEl.addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!cur) return;
+    if (ipc) ipc.send("card-expand", { owner: qowner, open: !cur.open });
+  });
+
+  moreEl.addEventListener("click", function () {
+    if (!cur) return;
+    if (ipc) ipc.send("card-expand", { owner: qowner, open: true });
+  });
+
+  if (ipc) ipc.on("card-list", function (_e, p) { window.__dbCard(p); });
+</script>
+</body>
+</html>

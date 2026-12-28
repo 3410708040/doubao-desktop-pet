@@ -1,0 +1,1627 @@
+﻿/* 豆包桌宠视图样式（注入到网页端）
+ * 前端自带 pet 模式（只渲染 Live2D + 状态/输入卡），这里做四件事：
+ *   1. 保证窗口底色透明、无滚动条
+ *   2. 把人物整体居中并微微下压，避免腿被窗口底边切掉
+ *   3. 收起打字输入行，只留“状态 + 麦克风 + 关闭”，做成半透明小胶囊
+ *   4. 顶部加一个可拖动窗口的小手柄
+ *
+ * 桌宠动作用两套机制：
+ *   A. 序列帧（真肢体动作，如挥手）——由 PET_GIRL_SCRIPT 切图，CSS 不参与
+ *   B. 整身微动（呼吸/弹跳/点头）——CSS keyframes，幅度刻意压小，只做重心变化
+ * 禁止再写“整张立绘旋转”的动作，那会立刻露馅成纸片人。
+ */
+
+html,
+body,
+#root {
+  background: transparent !important;
+  background-color: transparent !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* ---------- 人物取景 ----------
+ * --db-pet-zoom 由外壳按「桌宠大小」档位写入：档位只缩人物，不缩菜单/气泡/输入条。
+ */
+#canvas {
+  transform-origin: 50% 100% !important;
+  transform: translate(-52px, 6px) scale(calc(0.94 * var(--db-pet-zoom, 1))) !important;
+}
+
+/* ---------- 打字输入行 ----------
+ * 原生聊天输入行被前端容器裁掉了（祖先带 transform + overflow:hidden），
+ * 硬顶出来不稳，所以由 PET_CHAT_SCRIPT 在 body 上自建一条底部输入条；
+ * 这里只负责样子。发送仍走原生输入框（写值 + 派发 Enter），逻辑和客户端一致。
+ */
+div.chakra-stack:has(> input.chakra-input) {
+  display: none !important;
+}
+
+#db-chat {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  width: calc(100% - 64px);
+  max-width: 420px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  box-sizing: border-box;
+  z-index: 30;
+  border-radius: 16px;
+  background: rgba(16, 18, 26, 0.66);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+}
+
+#db-chat-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  font-size: 14px;
+  line-height: 34px;
+  color: #eef1f7;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 0 12px;
+  outline: none;
+}
+
+#db-chat-input::placeholder {
+  color: rgba(238, 241, 247, 0.55);
+}
+
+#db-chat-input:focus {
+  border-color: rgba(127, 216, 255, 0.6);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+#db-chat-send {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  font-size: 13px;
+  cursor: pointer;
+  color: #08111c;
+  background: #7fd8ff;
+}
+
+#db-chat-send:hover {
+  background: #a6e6ff;
+}
+
+/* ---------- 输入条开/关 ---------- */
+#db-chat.db-hidden {
+  display: none !important;
+}
+
+#db-chat-toggle.db-hidden {
+  display: none !important;
+}
+
+#db-chat-toggle {
+  position: fixed;
+  right: auto;
+  left: 50%;
+  margin-left: 66px;
+  bottom: 108px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(16, 18, 26, 0.5);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.26);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  z-index: 31;
+}
+
+#db-chat-toggle:hover {
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+/* 收起时输入条右侧那个小叉：细瘦，不占地方 */
+#db-chat-close {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(238, 241, 247, 0.8);
+  font-size: 16px;
+  line-height: 24px;
+  cursor: pointer;
+}
+
+#db-chat-close:hover {
+  background: rgba(255, 255, 255, 0.2);
+  color: #fff;
+}
+
+/* ---------- 状态气泡：不要壳子，只留一颗点和一行字 ---------- */
+/* 底座的胶囊是两层 div 各自带底色圆角，照着它的结构改永远是在它的框里打补丁，
+   叠来叠去就是「两层壳」。2026-12-25 晚改成彻底不用它的壳：
+   背景、边框、圆角、阴影、尖角全部清掉，只让文字浮在她头边，
+   靠 text-shadow 压住花哨的背景保证可读。位置由 JS 按人物包围盒算（--db-bx/--db-by）。 */
+.css-1ft5twu {
+  z-index: 40 !important;
+  left: var(--db-bx, auto) !important;
+  right: auto !important;
+  top: var(--db-by, 6%) !important;
+  bottom: auto !important;
+  transform: none !important;
+  width: auto !important;
+  max-width: 46% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 15px !important;
+  padding: 0 0 0 13px !important;
+  box-sizing: border-box !important;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: #f5f7fb !important;
+  opacity: 1;
+  transition: opacity 0.2s ease;
+  animation: none !important;
+  /* 字直接压在立绘上，给两层阴影：一层贴边压暗、一层柔光晕开 */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 7px rgba(0, 0, 0, 0.7) !important;
+  /* 只是个状态显示，不该接鼠标 */
+  pointer-events: none !important;
+}
+
+/* 待机时的气泡纯属噪音，直接收起来；只有真状态（听/想/说）才露头 */
+.css-1ft5twu.db-idle {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  animation: none !important;
+}
+
+/* 尖角不要了：没有壳子，尖角只会变成一块孤零零的小三角 */
+.css-1ft5twu::after {
+  display: none !important;
+}
+
+/* 左边这颗点：亮着、跳着，才像「真的在跑」——一动不动的一行字看不出死活 */
+.css-1ft5twu::before {
+  content: "" !important;
+  position: absolute !important;
+  left: 0 !important;
+  top: 50% !important;
+  width: 7px !important;
+  height: 7px !important;
+  margin-top: -3.5px !important;
+  border-radius: 50% !important;
+  background: #c3b4ff !important;
+  box-shadow: 0 0 8px rgba(195, 180, 255, 0.9) !important;
+  animation: db-dot-breathe 1.8s ease-in-out infinite !important;
+}
+
+@keyframes db-dot-breathe {
+  0%,
+  100% {
+    opacity: 0.32;
+    transform: scale(0.78);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+}
+
+/* 正在听：绿点 + 胶囊轻轻呼吸，一眼看得出在收音 */
+.css-1ft5twu[data-db-bs="listening"] {
+  border-color: rgba(127, 224, 176, 0.42) !important;
+  box-shadow: 0 0 0 1px rgba(127, 224, 176, 0.16), 0 5px 14px rgba(0, 0, 0, 0.22) !important;
+  animation: db-state-breathe 2.4s ease-in-out infinite !important;
+}
+
+.css-1ft5twu[data-db-bs="listening"]::before {
+  background: #7fe0b0 !important;
+  box-shadow: 0 0 9px rgba(127, 224, 176, 0.95) !important;
+  animation: db-dot-listen 1.1s ease-in-out infinite !important;
+}
+
+@keyframes db-dot-listen {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.72);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.38);
+  }
+}
+
+@keyframes db-state-breathe {
+  0%,
+  100% {
+    opacity: 0.84;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* 思考中：金点快闪 */
+.css-1ft5twu[data-db-bs="thinking"]::before {
+  background: #ffd479 !important;
+  box-shadow: 0 0 9px rgba(255, 212, 121, 0.9) !important;
+  animation: db-dot-think 0.62s steps(2, end) infinite !important;
+}
+
+@keyframes db-dot-think {
+  0% {
+    opacity: 0.22;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* 说话中：蓝点像电平一样上下跳 */
+.css-1ft5twu[data-db-bs="speaking"]::before {
+  background: #8fd0ff !important;
+  box-shadow: 0 0 9px rgba(143, 208, 255, 0.95) !important;
+  animation: db-dot-speak 0.45s ease-in-out infinite !important;
+}
+
+@keyframes db-dot-speak {
+  0%,
+  100% {
+    transform: scale(0.68);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scale(1.42);
+    opacity: 1;
+  }
+}
+
+/* 准备中 / 连接中：慢呼吸——在动，但还没好 */
+.css-1ft5twu[data-db-bs="loading"]::before {
+  background: #b9b9c9 !important;
+  box-shadow: 0 0 8px rgba(185, 185, 201, 0.8) !important;
+  animation: db-dot-breathe 1.3s ease-in-out infinite !important;
+}
+
+.css-1ft5twu:hover {
+  opacity: 1 !important;
+  animation: none !important;
+}
+
+/* 底座内层那圈胶囊（现在叫 css-vd02ed，hash 类名会随底座版本变）自带背景、
+ * 边框和 36px 高，比外层还高，从外层里溢出来——看着就是「两个气泡框」。
+ * 2026-12-25：外层连壳都不要了，内层就纯粹当一个文字容器用。 */
+.css-1ft5twu > div,
+.css-1ft5twu > div.css-vdoxy5 {
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  gap: 3px !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  overflow: hidden !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+/* 没有壳子了，字直接读数：小一号但不换行，长了就换行不撑破宽度 */
+.css-1ft5twu span,
+.css-1ft5twu p,
+.css-1ft5twu div {
+  font-size: 10.5px !important;
+  line-height: 1.15 !important;
+  white-space: normal !important;
+  color: #f5f7fb !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 7px rgba(0, 0, 0, 0.7) !important;
+}
+
+.css-1ft5twu svg {
+  width: 12px !important;
+  height: 12px !important;
+}
+
+/* 气泡只留状态文字：铃声/麦克风/抓手这些按钮在桌宠里既多余又抢视线，
+ * 功能都收进右键菜单了，这里直接不显示。
+ * 2026-12-25：去壳之后那几个按钮的残影更显眼了，连图片、图标容器一起按掉。 */
+.css-1ft5twu button,
+.css-1ft5twu [role="button"],
+.css-1ft5twu svg,
+.css-1ft5twu img,
+.css-1ft5twu [aria-hidden="true"] {
+  display: none !important;
+}
+
+/* 菜单里关掉「跟随人物」时，贴着底部居中显示（同样只有字和点） */
+body.db-bubble-off .css-1ft5twu {
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: 24px !important;
+  transform: translateX(-50%) !important;
+  width: auto !important;
+  max-width: 60% !important;
+  height: auto !important;
+  padding: 0 0 0 13px !important;
+  opacity: 0.92;
+  animation: none !important;
+}
+
+body.db-bubble-off .css-1ft5twu > div,
+body.db-bubble-off .css-1ft5twu > div.css-vdoxy5 {
+  height: auto !important;
+  justify-content: flex-start !important;
+}
+
+/* ======================================================================
+   2026-12-25 晚：底座的胶囊整段不再显示。
+   它的内外两层怎么清，都还留着一段自己的高度和一条几乎看不见的壳，
+   叠三版都还是「两层壳子」；按钮残影也按不干净。
+   现在状态完全由自绘的 #db-state 承担：一颗会跳的点 + 一行字，
+   没有背景、没有边框、没有圆角，想怎么动就怎么动。
+   ====================================================================== */
+.css-1ft5twu {
+  display: none !important;
+}
+
+/* 完整面板里不显示桌宠那颗状态点：面板自己有一整行字幕，
+   再叠一颗点在旁边只会像多出来的一条怪东西。 */
+body.db-mode-window #db-state {
+  display: none !important;
+}
+
+/* 底座字幕条（那条铺满底部、写着「正在连接麦克风…」的长壳）外面还套着一层
+   带底的容器，hash 类名每版都变，CSS 不好认；由页面心跳按
+   「包含 Close subtitle 按钮 + 宽过大 + 固定/绝对定位」把它整块藏掉。 */
+
+#db-state {
+  position: fixed;
+  left: 50%;
+  top: 6%;
+  z-index: 41;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 46vw;
+  color: #f5f7fb;
+  font: 11px/1.2 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 7px rgba(0, 0, 0, 0.75);
+}
+
+#db-state.show {
+  display: flex;
+}
+
+/* 那颗点：亮着、跳着，才像「真的在跑」 */
+#db-state .d {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #c3b4ff;
+  box-shadow: 0 0 8px rgba(195, 180, 255, 0.9);
+  animation: db-dot-breathe 1.8s ease-in-out infinite;
+}
+
+#db-state .t {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 正在听：绿点 + 呼吸，一眼看得出在收音 */
+#db-state[data-s="listening"] .d {
+  background: #7fe0b0;
+  box-shadow: 0 0 10px rgba(127, 224, 176, 0.95);
+  animation: db-dot-listen 1.1s ease-in-out infinite;
+}
+
+#db-state[data-s="listening"] {
+  animation: db-state-breathe 2.4s ease-in-out infinite;
+}
+
+/* 思考中：金点快闪 */
+#db-state[data-s="thinking"] .d {
+  background: #ffd479;
+  box-shadow: 0 0 9px rgba(255, 212, 121, 0.9);
+  animation: db-dot-think 0.62s steps(2, end) infinite;
+}
+
+/* 说话中：蓝点像电平一样跳 */
+#db-state[data-s="speaking"] .d {
+  background: #8fd0ff;
+  box-shadow: 0 0 9px rgba(143, 208, 255, 0.95);
+  animation: db-dot-speak 0.45s ease-in-out infinite;
+}
+
+/* 准备中 / 连接中：灰点慢呼吸——在动，但还没好 */
+#db-state[data-s="loading"] .d {
+  background: #b9b9c9;
+  box-shadow: 0 0 8px rgba(185, 185, 201, 0.8);
+  animation: db-dot-breathe 1.3s ease-in-out infinite;
+}
+
+@keyframes db-dot-breathe {
+  0%,
+  100% {
+    opacity: 0.32;
+    transform: scale(0.78);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+}
+
+@keyframes db-dot-listen {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.72);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.38);
+  }
+}
+
+@keyframes db-state-breathe {
+  0%,
+  100% {
+    opacity: 0.82;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes db-dot-think {
+  0% {
+    opacity: 0.22;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes db-dot-speak {
+  0%,
+  100% {
+    transform: scale(0.68);
+    opacity: 0.5;
+  }
+  50% {
+    transform: scale(1.42);
+    opacity: 1;
+  }
+}
+
+/* ---------- 整屏拖动层 ---------- */
+/* 拖动层不再铺满整窗：由 PET_UX_SCRIPT 的 syncGrab() 贴着人物包围盒收窄，
+ * 鼠标落在人物身上才拖得动，人物左右两侧的空白区域不再误触。 */
+#db-grab {
+  position: fixed;
+  left: 50%;
+  top: 8%;
+  right: auto;
+  bottom: auto;
+  width: 40%;
+  height: 84%;
+  transform: translateX(-50%);
+  z-index: 20;
+  background: transparent;
+  cursor: grab;
+}
+
+#db-grab:active {
+  cursor: grabbing;
+}
+
+/* ---------- 拖动手柄 ---------- */
+#db-drag {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 88px;
+  height: 16px;
+  border-radius: 8px;
+  background: rgba(86, 148, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  z-index: 2147483647;
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: none;
+  cursor: grab;
+}
+
+#db-drag:hover {
+  opacity: 1;
+}
+
+/* ---------- 轻提示 ---------- */
+#db-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 152px;
+  transform: translate(-50%, 8px);
+  max-width: 300px;
+  padding: 7px 14px;
+  border-radius: 14px;
+  background: rgba(16, 18, 26, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #eaf2ff;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+  z-index: 2147483646;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+#db-toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ---------- 对话字幕气泡（我说话 / 她回答） ---------- */
+#db-say {
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: 20px;
+  z-index: 2147483000;
+  padding: 8px 11px 8px 14px;
+  border-radius: 14px;
+  background: rgba(16, 18, 26, 0.74);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+  color: #f4f5f9;
+  font: 12px/1.5 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  letter-spacing: 0.2px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  pointer-events: none;
+  max-height: 78px;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+#db-say.show {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+}
+
+/* ---------- 状态机：脚下这一条，四态都在这里 ----------
+   2026-12-25 夜：头边那颗自绘状态点撤掉，四态（连接中/在听/思考中/说话中）
+   全部收到脚下这一条。每一态有自己的颜色和节奏：点一直在动=真在跑，
+   点不动=没在跑。以前「在听中」是一行死字，看不出到底有没有在工作。 */
+#db-mictag {
+  position: fixed;
+  left: 50%;
+  right: auto;
+  bottom: 20px;
+  transform: translateX(-50%);
+  max-width: calc(100% - 28px);
+  z-index: 2147482999;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(16, 18, 26, 0.52);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  backdrop-filter: blur(10px) saturate(130%);
+  border: 1px solid rgba(140, 220, 255, 0.2);
+  color: rgba(232, 240, 255, 0.88);
+  font: 12px/1.4 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  letter-spacing: 0.2px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.18s ease, bottom 0.22s ease, border-color 0.25s ease, color 0.25s ease;
+  pointer-events: none;
+}
+
+#db-mictag.show {
+  opacity: 1;
+  visibility: visible;
+}
+
+#db-mictag::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6fd0ff;
+  box-shadow: 0 0 8px rgba(111, 208, 255, 0.9);
+  animation: dbMicPulse 1.6s ease-in-out infinite;
+}
+
+/* 连接中：灰蓝，慢呼吸——组件还在起，别催 */
+#db-mictag[data-s="link"] {
+  border-color: rgba(150, 170, 200, 0.28);
+  color: rgba(196, 208, 228, 0.85);
+}
+#db-mictag[data-s="link"]::before {
+  background: #8fa3c0;
+  box-shadow: 0 0 8px rgba(143, 163, 192, 0.75);
+  animation: dbMicPulse 2.2s ease-in-out infinite;
+}
+
+/* 在听：青色，呼吸 + 一圈外扩，表示「正在收」 */
+#db-mictag[data-s="listen"] {
+  border-color: rgba(140, 220, 255, 0.34);
+}
+#db-mictag[data-s="listen"]::before {
+  background: #6fd0ff;
+  box-shadow: 0 0 8px rgba(111, 208, 255, 0.9);
+  animation: dbMicPulse 1.4s ease-in-out infinite;
+}
+
+/* 思考中：金色，快闪，表示「确实在算」 */
+#db-mictag[data-s="think"] {
+  border-color: rgba(255, 210, 120, 0.42);
+  color: #ffe8c2;
+}
+#db-mictag[data-s="think"]::before {
+  background: #ffc45e;
+  box-shadow: 0 0 10px rgba(255, 196, 94, 0.95);
+  animation: dbMicThink 0.7s steps(2, end) infinite;
+}
+
+/* 说话中：粉紫，节拍跳，配合逐字输出 */
+#db-mictag[data-s="speak"] {
+  border-color: rgba(210, 170, 255, 0.42);
+  color: #eee2ff;
+}
+#db-mictag[data-s="speak"]::before {
+  background: #c9a3ff;
+  box-shadow: 0 0 10px rgba(201, 163, 255, 0.95);
+  animation: dbMicSpeak 0.55s ease-in-out infinite;
+}
+
+@keyframes dbMicPulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+@keyframes dbMicThink {
+  0%, 100% { opacity: 0.35; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+
+@keyframes dbMicSpeak {
+  0%, 100% { opacity: 0.45; transform: translateY(0) scale(0.9); }
+  50% { opacity: 1; transform: translateY(-1px) scale(1.2); }
+}
+
+/* 听到人声的那两秒：点变暖色、亮一点，让人知道「它确实听见了」 */
+#db-mictag.heard {
+  border-color: rgba(255, 205, 130, 0.4);
+  color: #ffe6bf;
+}
+
+#db-mictag.heard::before {
+  background: #ffc470;
+  box-shadow: 0 0 10px rgba(255, 196, 112, 0.95);
+  animation-duration: 0.6s;
+}
+
+/* 对话字幕关掉的人，说明不想要这些浮字，那这个也别冒出来 */
+body.db-say-off #db-mictag {
+  display: none !important;
+}
+
+/* 完整面板不需要这条：那边有自己的输入框和聊天记录，
+   说的话会自动填进输入框，底部再压一条状态机只是挡内容。 */
+body.db-mode-window #db-mictag {
+  display: none !important;
+}
+
+/* 头边那颗旧状态点已经废弃，页面里万一还留着也不许画出来 */
+#db-state {
+  display: none !important;
+}
+
+#db-say::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 3px;
+  background: #8f7bff;
+}
+
+#db-say[data-kind="me"] {
+  background: rgba(20, 30, 50, 0.78);
+  border-color: rgba(120, 170, 255, 0.34);
+  color: #dcebff;
+}
+
+#db-say[data-kind="me"]::before {
+  background: #5b9dff;
+}
+
+#db-say[data-kind="ai"] {
+  background: rgba(34, 22, 46, 0.78);
+  border-color: rgba(190, 150, 255, 0.34);
+  color: #f7ecff;
+}
+
+/* 文字输入框展开时不显示字幕：两条横条叠在一起太挤，而且此刻用户正在打字 */
+body.db-chat-open #db-say {
+  display: none !important;
+}
+
+/* 关掉字幕（菜单「界面 › 对话字幕」） */
+body.db-say-off #db-say {
+  display: none !important;
+}
+
+/* ---------- AI 桌宠自绘形象层 ---------- */
+/* 人物高度由外壳按「桌宠大小」写成绝对像素（--db-body-h = baseH × 档位），
+ * 这样她和独立窗口里的同伴是同一个身高，不随窗口被 UI 下限撑大而虚胖。 */
+#db-girl {
+  position: fixed;
+  left: 50%;
+  bottom: 0;
+  height: var(--db-body-h, calc(100% - 14px));
+  transform: translateX(-50%);
+  transform-origin: 50% 100%;
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 12;
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* 脚下投影：直接不画。用户反复说"脚下有灰影没抠干净"，
+ * 任何贴地投影在透明窗口里都会被当成残留的灰底，这里干脆去掉，
+ * 站立感交给立绘本身的姿态。 */
+#db-girl::after {
+  display: none !important;
+  content: none !important;
+}
+
+#db-girl img {
+  height: 100%;
+  width: auto;
+  display: block;
+  transform-origin: 50% 100%;
+  /* 不再沿轮廓打投影：轮廓阴影在透明窗口里就是一圈灰边 */
+  filter: none;
+  animation: db-breathe 4.2s ease-in-out infinite;
+  user-select: none;
+  -webkit-user-drag: none;
+  /* 不做底部渐隐：脚底在画布 98.7% 处，任何 mask 都会把脚切掉。
+     地面残影改在出图阶段用 refit_avatar.py 抠干净。 */
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* 呼吸幅度压在 1px / 0.1% 以内：再大就是「两层图各自漂」，边缘一定分叉。 */
+@keyframes db-breathe {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  50% {
+    transform: translateY(-0.6px) scale(1.0008, 1.0016);
+  }
+}
+
+/* ---------- 分件微动：上半身独立于下半身 ----------
+ * 整图一起平移/缩放，眼睛读到的是「一张纸在晃」。
+ * 这里把同一张图再叠一层，用互补遮罩只露出腰以上，单独绕腰缓慢摆，
+ * 下半身保持静止 —— 两层相对运动，才像有重心、在呼吸的活体。
+ * 遮罩分界取裙摆/腰线附近（58.6%~60.4%），两层 alpha 互补，叠加后不亮不暗。
+ */
+#db-girl #db-torso {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0 58.6%, rgba(0, 0, 0, 0) 60.4%);
+  mask-image: linear-gradient(to bottom, #000 0 58.6%, rgba(0, 0, 0, 0) 60.4%);
+}
+
+#db-girl #db-torso img {
+  height: 100%;
+  width: auto;
+  display: block;
+  transform-origin: 50% 45.5%;
+  animation: db-torso-sway 7.4s ease-in-out infinite;
+  filter: none;
+  will-change: transform;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* 上半身只绕腰「转」，不再左右平移。
+ * 平移是残影的根源：torso 层与底层是同一张图叠两层，torso 一挪，人物轮廓处
+ * 上层透明的像素就把底层偏移后的轮廓露出来，看着像人物带了个影子。
+ * 纯旋转时位移在腰部（分界线）为 0，越往上越大，最大也就 1px 级，
+ * 读感还是「上半身在动」，但边缘不会再分叉。 */
+@keyframes db-torso-sway {
+  0% {
+    transform: rotate(0deg);
+  }
+  18% {
+    transform: rotate(-0.13deg);
+  }
+  38% {
+    transform: rotate(0.04deg);
+  }
+  58% {
+    transform: rotate(0.15deg);
+  }
+  78% {
+    transform: rotate(-0.03deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+/* ---------- 序列帧播放时的整身起伏 ----------
+ * 4 张差分帧硬切一定会有顿感，这里用一段连续的轻微上浮把切帧包起来，
+ * 眼睛读到的就是「用力挥一下」，而不是四张图在闪。
+ */
+#db-girl.a-seq img {
+  animation: db-seq-lift var(--seq-dur, 1.5s) ease-in-out 1 !important;
+}
+
+@keyframes db-seq-lift {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  22% {
+    transform: translateY(-3px) scale(1.002, 1.008);
+  }
+  55% {
+    transform: translateY(-5px) scale(1.004, 1.012);
+  }
+  80% {
+    transform: translateY(-2px) scale(1.002, 1.005);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+/* ---------- 伴生团子（独立图层） ----------
+ * 从立绘帧里剥离出来的原因：它在四张动作差分帧里位置不一致，整帧切换会跳。
+ * 现在它是独立图层，任何动作下都不动，还能自己飘。
+ */
+#db-girl #db-orb {
+  position: absolute;
+  left: 68.79%;
+  top: 10.34%;
+  width: 23.24%;
+  pointer-events: none;
+  animation: db-orb-float 5.6s ease-in-out infinite;
+}
+
+#db-girl #db-orb img {
+  width: 100%;
+  height: auto;
+  display: block;
+  animation: none;
+  filter: drop-shadow(0 0 10px rgba(96, 202, 236, 0.5));
+}
+
+@keyframes db-orb-float {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-5%) scale(1.025);
+  }
+}
+
+/* 状态微姿态（幅度极小，只表达“注意力方向”） */
+#db-girl.s-listening img {
+  animation: db-breathe 3.6s ease-in-out infinite;
+}
+#db-girl.s-thinking img {
+  animation: db-breathe 5s ease-in-out infinite;
+}
+#db-girl.s-speaking img {
+  animation: db-breathe 4s ease-in-out infinite;
+}
+
+/* ---------- 整身微动动作 ----------
+ * 只保留重心类动作（弹跳/跳/点头/害羞）。
+ * 挥手、歪头、转圈这类需要肢体位移的，交给序列帧（img 切图），这里不定义。
+ */
+#db-girl.a-bounce img {
+  animation: db-bounce 0.55s ease-out 1;
+}
+
+#db-girl.a-jump img {
+  animation: db-jump 0.78s cubic-bezier(0.3, 1.35, 0.5, 1) 1;
+}
+
+#db-girl.a-nod img {
+  animation: db-nod 1s ease-in-out 1;
+}
+
+#db-girl.a-shy img {
+  animation: db-shy 1.2s ease-in-out 1;
+}
+
+#db-girl.a-spin img {
+  animation: db-spin 1.1s ease-in-out 1;
+}
+
+@keyframes db-bounce {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-5px) scale(1.015, 0.992);
+  }
+  70% {
+    transform: translateY(1px) scale(0.995, 1.008);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes db-jump {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  20% {
+    transform: translateY(2px) scale(1.025, 0.96);
+  }
+  52% {
+    transform: translateY(-24px) scale(0.975, 1.04);
+  }
+  74% {
+    transform: translateY(3px) scale(1.03, 0.955);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes db-nod {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translateY(6px) scale(1.008, 0.992);
+  }
+  55% {
+    transform: translateY(-1px);
+  }
+  78% {
+    transform: translateY(4px) scale(1.006, 0.994);
+  }
+}
+
+@keyframes db-shy {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  28% {
+    transform: translateY(3px) scale(0.985, 0.995);
+  }
+  62% {
+    transform: translateY(1px) scale(0.99, 1.002);
+  }
+}
+
+/* 挥手：没有差分帧的形象（沉稳型 / 漫剧型）用整身挺一下兜底，不做整图旋转 */
+#db-girl.a-wave img {
+  animation: db-wave-lift 1.5s ease-in-out 1;
+}
+
+@keyframes db-wave-lift {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  28% {
+    transform: translateY(-7px) scale(1.004, 1.014);
+  }
+  52% {
+    transform: translateY(-3px) scale(1.002, 1.006);
+  }
+  72% {
+    transform: translateY(-6px) scale(1.003, 1.011);
+  }
+}
+
+/* 歪头 / 想事情：整身不转，只有上半身绕腰缓慢偏一点。
+ * 之前 ANIMS 里没有 a-tilt，菜单点「歪歪头」和「思考中」都是空转，这里补上。 */
+#db-girl.a-tilt img {
+  animation: db-tilt 1.6s ease-in-out 1;
+}
+
+@keyframes db-tilt {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  35% {
+    transform: rotate(-2deg) translateY(-0.5px);
+  }
+  70% {
+    transform: rotate(-1.1deg);
+  }
+}
+
+/* ---------- 状态律动：说话 / 思考 / 聆听 ----------
+ * 立绘只有 base.png（没有 blink/talk 差分帧），所以「口型」用上半身的短周期律动代替：
+ * 说话时上半身跟着气息小幅点头，思考时歪着头慢慢回正，聆听时微微前倾。
+ * 只作用在 #db-torso（上半身重复层），下半身保持不动，脚底下才不会跟着抖。
+ */
+#db-girl.s-speaking #db-torso img {
+  animation: db-talk 0.46s ease-in-out infinite;
+}
+
+#db-girl.s-speaking img {
+  animation-duration: 3.1s;
+}
+
+@keyframes db-talk {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-1.8px) rotate(-0.22deg);
+  }
+}
+
+#db-girl.s-thinking #db-torso img {
+  animation: db-think 3.6s ease-in-out infinite;
+}
+
+@keyframes db-think {
+  0%,
+  100% {
+    transform: rotate(0deg) translateY(0);
+  }
+  30% {
+    transform: rotate(-1.6deg) translateY(-0.9px);
+  }
+  62% {
+    transform: rotate(-0.8deg) translateY(-0.3px);
+  }
+}
+
+#db-girl.s-listening #db-torso img {
+  animation: db-listen 5.8s ease-in-out infinite;
+}
+
+#db-girl.s-listening img {
+  animation-duration: 5.4s;
+}
+
+@keyframes db-listen {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-0.7px) rotate(0.28deg) scale(1.003, 1.002);
+  }
+}
+
+/* 转圈：只有序列帧缺失时的兜底，纵向压缩模拟侧身，不再整图 rotate */
+@keyframes db-spin {
+  0% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(0.86, 1.01);
+  }
+  100% {
+    transform: scale(1, 1);
+  }
+}
+
+/* ---------- 完整面板版式（body.db-mode-window） ---------- */
+/* 整屏拖动层在面板模式下会盖住整个页面，左侧栏就是因为它点不动 */
+body.db-mode-window #db-grab {
+  display: none !important;
+}
+
+/* 人物缩到右侧聊天区当背景，底部抬高，不压面板的聊天输入区。
+ * 面板左侧自带「群组管理」抽屉（不透明），放 28% 会被它吃掉半个身子。 */
+body.db-mode-window #db-girl {
+  left: 64% !important;
+  bottom: 156px !important;
+  height: calc(100% - 208px) !important;
+  z-index: 5 !important;
+  opacity: 0.97;
+}
+
+/* 面板自带输入框，自建输入条与 💬 钮一律收起 */
+body.db-mode-window #db-chat,
+body.db-mode-window #db-chat-toggle {
+  display: none !important;
+}
+
+/* 字幕贴在面板输入框上方，左右留白对齐 */
+body.db-mode-window #db-say {
+  bottom: 92px !important;
+  left: 30% !important;
+  right: 18px !important;
+  max-height: 64px !important;
+}
+
+/* 状态气泡在面板里贴左上，别压住工具栏 */
+body.db-mode-window .css-1ft5twu {
+  top: 2.4% !important;
+  left: 22% !important;
+  right: auto !important;
+}
+
+/* ---------- 对话流放在右侧大区 ----------
+ * 用户的原话：右边那一大片带人物背景的才该是聊天框，左边窄栏用来放产物/历史/记忆。
+ * 所以聊天面板不再从 50% 起，改成从左侧窄栏右边缘（304px）起，一直铺到右边。
+ */
+body.db-mode-window .css-5ksl0p {
+  position: fixed !important;
+  left: 304px !important;
+  right: 18px !important;
+  top: 46px !important;
+  bottom: 118px !important;
+  width: auto !important;
+  max-width: none !important;
+  height: auto !important;
+  z-index: 14 !important;
+  /* 背景本身就是聊天区的底：不再盖一层毛玻璃，消息直接浮在人物夜景上 */
+  background: transparent !important;
+  background-color: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+  padding: 6px !important;
+}
+
+/* 左栏顶部那排图标工具栏（设置/成员/时钟/+/图层）在面板里没意义，让位给消息 */
+body.db-mode-window .css-5ksl0p .css-v1l2ue > *:not(.css-1mx5na3) {
+  display: none !important;
+}
+
+body.db-mode-window .css-5ksl0p .css-v1l2ue,
+body.db-mode-window .css-5ksl0p .css-1mx5na3,
+body.db-mode-window .css-5ksl0p .css-1bkkqnu,
+body.db-mode-window .css-5ksl0p .cs-main-container,
+body.db-mode-window .css-5ksl0p .cs-chat-container,
+body.db-mode-window .css-5ksl0p .cs-message-list {
+  position: static !important;
+  width: auto !important;
+  height: 100% !important;
+  max-width: none !important;
+  background: transparent !important;
+  overflow: visible !important;
+}
+
+body.db-mode-window .css-5ksl0p .cs-message-list {
+  overflow-y: auto !important;
+}
+
+body.db-mode-window .css-5ksl0p .cs-message-list__scroll-wrapper {
+  padding: 8px 10px 8px 6px !important;
+  background: transparent !important;
+}
+
+/* 底座会在新会话开头插一条黑底「新对话已开始」，横在人物腿前很突兀，
+ * 面板里把它（含系统消息气泡）刷成透明，只留字浮在背景上。 */
+body.db-mode-window .css-5ksl0p [class*="system"],
+body.db-mode-window .css-5ksl0p [class*="notice"],
+body.db-mode-window .css-5ksl0p [class*="Notice"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
+
+/* 左栏里的摄像头/屏幕/浏览器面板让位给聊天，需要时在桌宠模式用 */
+body.db-mode-window .css-5ksl0p #tabs\:\:r4,
+body.db-mode-window .css-5ksl0p [id^="tabs::"] {
+  display: none !important;
+}
+
+/* ---------- 完整面板左侧窄栏（产物 / 历史 / 记忆 / 亲密度） ---------- */
+#db-side {
+  display: none;
+  position: fixed;
+  left: 14px;
+  top: 46px;
+  bottom: 118px;
+  width: 278px;
+  z-index: 16;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgba(12, 13, 18, 0.55);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
+  backdrop-filter: blur(16px) saturate(1.1);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4);
+  color: #e9ecf5;
+  font: 12px/1.5 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+}
+
+#db-side .side-h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+#db-side .side-h .ava {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, rgba(143, 123, 255, 0.9), rgba(255, 158, 203, 0.85));
+  color: #fff;
+  font-size: 15px;
+}
+#db-side .side-h .who b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+#db-side .side-h .who span {
+  font-size: 10.5px;
+  color: #9aa3b8;
+}
+
+#db-side .side-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+#db-side .side-sec.grow {
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+#db-side .side-sec .t {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #98a1b5;
+  letter-spacing: 0.4px;
+}
+#db-side .side-sec .t em {
+  font-style: normal;
+  color: #6f7889;
+  font-size: 10px;
+}
+#db-side .bar {
+  height: 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+#db-side .bar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #8f7bff, #ff9ecb);
+  transition: width 0.5s ease;
+}
+#db-side .n {
+  font-size: 10px;
+  color: #7d8598;
+}
+#db-side ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  min-height: 0;
+}
+#db-side ul::-webkit-scrollbar {
+  width: 0;
+}
+#db-side li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.045);
+  font-size: 11px;
+  color: #cfd5e4;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#db-side li.ph {
+  background: none;
+  color: #626b7d;
+  padding-left: 2px;
+}
+#db-side li .nm {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#db-side li .tm {
+  flex: 0 0 auto;
+  color: #6f7889;
+  font-size: 10px;
+}
+#db-side li b {
+  flex: 0 0 auto;
+  font-size: 9.5px;
+  font-weight: 400;
+  padding: 0 5px;
+  border-radius: 20px;
+  color: #9fb8ff;
+  border: 1px solid rgba(120, 170, 255, 0.35);
+}
+#db-side li.ai b {
+  color: #d9c6ff;
+  border-color: rgba(190, 150, 255, 0.35);
+}
+#db-side li .tg {
+  flex: 0 0 auto;
+  font-size: 9.5px;
+  padding: 0 5px;
+  border-radius: 20px;
+  color: #cfc4ff;
+  background: rgba(143, 123, 255, 0.18);
+}
+
+/* ---------- 亲密度徽章（挂在人物右上角旁的小气泡，绝不压脸） ---------- */
+#db-aff {
+  position: fixed;
+  left: 50%;
+  right: auto;
+  top: 9%;
+  margin-left: 54px;
+  transform: none;
+  z-index: 41;
+  display: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  padding: 4px 8px 4px 9px;
+  border-radius: 12px 3px 12px 12px;
+  background: rgba(16, 18, 26, 0.46);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #efe7ff;
+  font: 10px/1.35 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  pointer-events: none;
+  opacity: 0.82;
+  max-width: 74px;
+}
+#db-aff[data-show="1"] {
+  display: flex;
+}
+#db-aff .n {
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+#db-aff .p {
+  color: #ff9ecb;
+  font-variant-numeric: tabular-nums;
+  font-size: 9.5px;
+}
+/* 面板模式没有人物，徽章让位给左侧栏 */
+body.db-mode-window #db-aff {
+  display: none !important;
+}
+
+/* ---------- 多形象舞台（多个 AI 娘同台展示，点谁谁上台） ---------- */
+#db-stage {
+  position: fixed;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  display: none;
+  gap: 6px;
+  z-index: 44;
+  padding: 6px 8px 5px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(16,18,26,0.97), rgba(11,13,19,0.99));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 10px 28px rgba(0,0,0,0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+}
+#db-stage[data-show="1"] {
+  display: flex;
+}
+#db-stage .slot {
+  position: relative;
+  width: 104px;
+  height: 168px;
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+#db-stage .slot img {
+  position: absolute;
+  left: 2%;
+  right: 2%;
+  bottom: 15px;
+  width: 96%;
+  height: calc(100% - 15px);
+  object-fit: contain;
+  object-position: bottom center;
+  pointer-events: none;
+}
+#db-stage .slot em {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 15px;
+  font: 9.5px/15px "Microsoft YaHei", "PingFang SC", sans-serif;
+  color: #cfd3e6;
+  text-align: center;
+  font-style: normal;
+  background: rgba(0, 0, 0, 0.38);
+  white-space: nowrap;
+  overflow: hidden;
+}
+#db-stage .slot[data-on="1"] {
+  border-color: #a68cff;
+  box-shadow: 0 0 0 1px #a68cff, 0 8px 20px rgba(166, 140, 255, 0.32);
+}
+#db-stage .slot[data-on="1"] em {
+  color: #efe7ff;
+  background: rgba(120, 96, 220, 0.55);
+}
+#db-stage .slot:hover {
+  transform: translateY(-3px);
+}
+body.db-mode-window #db-stage {
+  display: none !important;
+}
+
+/* ---------- 完整面板里的原生噪音 ----------
+ * 底部那条原生输入框又长又扁，横贯整屏很碍眼；压窄居中，视线才落到中间那圈。
+ * 左下角「思考/说话中 + 麦克风 + 抓手」那坨按钮的功能都收进右键菜单了，直接不显示。
+ */
+body.db-mode-window .css-agdotf {
+  max-width: 660px !important;
+  margin: 0 auto !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 14px !important;
+  border-radius: 22px !important;
+  background: rgba(15, 18, 30, 0.52) !important;
+  border: 1px solid rgba(160, 175, 220, 0.13) !important;
+  box-shadow:
+    0 26px 60px rgba(0, 0, 0, 0.48),
+    0 1px 0 rgba(255, 255, 255, 0.05) inset !important;
+  backdrop-filter: blur(18px) saturate(1.12);
+}
+/* 输入框里那层灰底让它看着像"另外长出来的一行"，刷透，只留光标和文字 */
+body.db-mode-window .css-agdotf textarea,
+body.db-mode-window .css-agdotf [contenteditable="true"] {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+body.db-mode-window .css-agdotf textarea {
+  min-height: 38px !important;
+  max-height: 90px !important;
+}
+
+/* 底座整页那层不透明深色底（rgb(24,24,27)）就是用户说的"盖在背景上的薄膜"。
+ * 面板模式下它必须让开：背景图和小人都在这层后面，透出来才是"右侧大区=对话区"。
+ * 让开的代价是露出窗口白底，所以给 body 换一块同色系的深底，不刺眼。
+ * 注意：原来这里是纯色 #0d0e12，而输入框那 118px 区域没有任何背景图，
+ * 于是底部就出现一条与上方夜景硬切的黑带。改成"从夜色里沉下去的"纵向渐变，
+ * 上端贴城市夜景的蓝紫、下端收到近黑，接缝被吃掉不再是一条硬边。 */
+body.db-mode-window {
+  background:
+    radial-gradient(135% 78% at 50% 97%, #1c2338 0%, #141a29 38%, #0c0e16 72%, #08090f 100%)
+      no-repeat fixed !important;
+  background-color: #08090f !important;
+}
+body.db-mode-window .css-1fbe3qk,
+body.db-mode-window .css-128zb0j {
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+}
+
+/* 夜景背景其实是底座的一个 <img class="chakra-image css-i5jyv0">，
+ * 它只铺到 y=814 就停了（高 784），输入框那 118px 底下没图，
+ * 于是露出的 body 底色就成了一条与画面硬切的黑带。
+ * 这里把这张图按视口拉到窗口底部，底边对齐，画面就一路贯到输入框后面。 */
+body.db-mode-window .css-i5jyv0 {
+  height: calc(100vh - 30px) !important;
+  min-height: calc(100vh - 30px) !important;
+  max-height: none !important;
+  object-fit: cover !important;
+  object-position: center bottom !important;
+}
+
+/* 「新对话已开始」那条 70% 黑带（852×64）直接藏掉，只留消息本身 */
+body.db-mode-window .css-1ldkq4x,
+body.db-mode-window .css-1x920na {
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  border: 0 !important;
+}
