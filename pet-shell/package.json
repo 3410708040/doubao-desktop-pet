@@ -1,11 +1,55 @@
 {
   "name": "doubao-desktop-pet",
   "version": "1.0.0",
-  "description": "AI Zhuochong - a transparent always-on-top voice companion on the Windows desktop",
+  "description": "AI desktop pet shell (Electron) for Doubao or any OpenAI-compatible LLM: transparent always-on-top window, voice loop (ASR-LLM-TTS), five personas, illustration + 3D VRM dual avatar pipeline. Windows. Unofficial.",
   "main": "main.js",
-  "private": true,
   "scripts": {
     "start": "electron ."
+  },
+  "files": [
+    "main.js",
+    "preload.js",
+    "console-preload.js",
+    "side.js",
+    "brain.js",
+    "memory.js",
+    "work.js",
+    "vrm3d.js",
+    "pet.css",
+    "*.html",
+    "office.py",
+    "sendkeys.ps1",
+    "assets/tray.png",
+    "assets/doubao-pet.ico",
+    "LICENSE"
+  ],
+  "keywords": [
+    "desktop-pet",
+    "electron",
+    "ai-companion",
+    "llm",
+    "tts",
+    "asr",
+    "live2d",
+    "vrm",
+    "three-vrm",
+    "doubao",
+    "windows",
+    "voice-assistant"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/3410708040/doubao-desktop-pet.git"
+  },
+  "homepage": "https://github.com/3410708040/doubao-desktop-pet#readme",
+  "bugs": {
+    "url": "https://github.com/3410708040/doubao-desktop-pet/issues"
+  },
+  "license": "MIT",
+  "author": "星夜",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "devDependencies": {
     "electron": "^33.2.0"
