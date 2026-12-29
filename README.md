@@ -5,13 +5,13 @@
 
 把豆包做成一只常驻桌面的桌宠：**透明无边框、全局置顶、鼠标穿透可选**，打开语音开关就直接说话，不用进客户端打字。
 
-![桌宠主界面：立绘 + 左侧状态面板（人设、亲密度、产物、历史对话）](docs/screenshots/01-主界面.jpg)
+![桌宠主界面：立绘 + 左侧状态面板（人设、亲密度、产物、历史对话）](docs/screenshots/01-main.jpg)
 
 | 控制台：每个 AI 一个视图，模型 / 音色 / 形象 / 权限分开配 | 任务卡挂在角色旁边，完成、在做、外包都在 |
 |---|---|
-| ![控制台](docs/screenshots/02-控制台.jpg) | ![任务卡](docs/screenshots/03-任务卡.jpg) |
+| ![控制台](docs/screenshots/02-console.jpg) | ![任务卡](docs/screenshots/03-taskcard.jpg) |
 
-<img src="docs/screenshots/04-形象.jpg" alt="星澜立绘形象" height="380">
+<img src="docs/screenshots/04-portrait.jpg" alt="星澜立绘形象" height="380">
 
 > 上图均为本机实跑截图（2026-12，Windows 11 + 本机 Ollama 路线），人物与对话是演示数据。
 
